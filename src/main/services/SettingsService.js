@@ -3,13 +3,14 @@ const fs = require('fs');
 const { writeFileSafeSync } = require('../utils/safeWrite');
 const path = require('path');
 const { app, safeStorage } = require('electron');
+const { userAgent: appUserAgent } = require('../utils/userAgent');
 const { resolveLibraries } = require('../utils/datasetLibraries');
 
 // Dot-paths of settings fields that hold sensitive secrets (API keys/tokens).
 // These are encrypted at rest via Electron's OS-backed safeStorage; the
 // in-memory `this.settings` object always holds plaintext values so the
 // rest of the app doesn't need to know about encryption.
-const SECRET_PATHS = ['e621.apiKey', 'huggingface.apiToken', 'inkbunny.password'];
+const SECRET_PATHS = ['e621.apiKey', 'huggingface.apiToken', 'inkbunny.password', 'mcp.token'];
 // What the renderer sees in place of a saved secret. Secrets never leave the
 // main process: the settings form shows this mask, and a mask sent back
 // means "keep the saved value" (see redactSecrets / unmaskSecrets).
@@ -77,6 +78,15 @@ class SettingsService {
         // Older versions used artistsPath/charactersPath; getLibraries() moves them over.
         libraries: [],
         defaultLibrary: ''
+      },
+      // AI access (main/mcp): off until the user switches it on.
+      mcp: {
+        enabled: false,
+        network: 'lan', // 'lan' or 'local' (this computer only)
+        port: 47800,
+        token: '',
+        allowImages: false,
+        folders: [] // extra folders an AI client may use besides the libraries
       }
     };
 
@@ -444,7 +454,7 @@ async testE621Credentials(username = null, apiKey = null) {
     console.log(`🧪 Testing E621 credentials for user: ${testUsername}`);
     
     const auth = Buffer.from(`${testUsername}:${testApiKey}`).toString('base64');
-    const userAgent = `Antler/1.0 (by ${testUsername} on e621)`;
+    const userAgent = appUserAgent(`by ${testUsername} on e621`);
     
     console.log(`🌐 Making request to: https://e621.net/posts.json`);
     console.log(`👤 User-Agent: ${userAgent}`);
@@ -477,10 +487,8 @@ async testE621Credentials(username = null, apiKey = null) {
       };
     } else {
       // Get response body for better error details
-      let errorDetails = '';
       try {
         const responseText = await response.text();
-        errorDetails = responseText;
         console.log('❌ Error response body:', responseText);
       } catch (err) {
         console.log('❌ Could not read error response body');

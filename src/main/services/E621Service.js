@@ -1,14 +1,9 @@
 // src/main/services/E621Service.js - Enhanced with file URLs for downloads
 
-const fs = require('fs');
-const path = require('path');
-const { formatFileSize } = require('../utils/formatters');
 const e621Format = require('./e621Format');
 
-// Tag categories already looked up (new-format posts carry none), by name;
-// kept in <user data>/e621-tag-categories.json between runs.
-const TAG_CATEGORY_FILE = 'e621-tag-categories.json';
-const MAX_TAG_CATEGORIES = 200000;
+const { E621TagCategories, NOT_ARTISTS } = require('./e621TagCategories');
+const { userAgent } = require('../utils/userAgent');
 
 class E621Service {
   constructor(settingsService) {
@@ -65,7 +60,7 @@ class E621Service {
     // Prepare headers
     const headers = {
       'Accept': 'application/json',
-      'User-Agent': `Antler/1.0 (by ${credentials.username || 'anonymous'} on e621)`
+      'User-Agent': userAgent(`by ${credentials.username || 'anonymous'} on e621`)
     };
 
     // Add authentication if credentials are available
@@ -155,53 +150,21 @@ class E621Service {
   }
 
   /**
-   * e621 categories (numbers, see e621Format.CATEGORY_NAMES) for tag names,
-   * from tags.json, 100 names a request; remembered on disk, so each tag is
-   * looked up once. Tags e621 doesn't return count as general.
+   * e621 categories (numbers, see e621Format.CATEGORY_NAMES) for tag names:
+   * from e621's tag export once it has been fetched, else tags.json, both
+   * remembered on disk (see e621TagCategories.js).
    * @returns {Promise<Map<string, number>>}
    */
   async tagCategories(names, baseUrl = this.baseUrl) {
-    if (!this.tagCategoryCache) {
-      this.tagCategoryCache = new Map();
-      try {
-        const saved = JSON.parse(fs.readFileSync(this.tagCategoryPath(), 'utf8'));
-        for (const [name, category] of Object.entries(saved)) this.tagCategoryCache.set(name, category);
-      } catch { /* none yet */ }
+    if (!this.tagCategoryStore) {
+      this.tagCategoryStore = new E621TagCategories({
+        dir: this.settingsService?.userDataPath || require('os').tmpdir(),
+        userAgent: userAgent(),
+        lookup: (chunk) => this.makeRequest(`/tags.json?search[name]=${encodeURIComponent(chunk.join(','))}&limit=320`, this.tagCategoryBaseUrl)
+      });
     }
-    const cache = this.tagCategoryCache;
-    const missing = [...new Set(names)].filter(name => !cache.has(name));
-    for (let i = 0; i < missing.length; i += 100) {
-      const chunk = missing.slice(i, i + 100);
-      try {
-        const found = await this.makeRequest(`/tags.json?search[name]=${encodeURIComponent(chunk.join(','))}&limit=320`, baseUrl);
-        const list = Array.isArray(found) ? found : found?.tags || [];
-        for (const tag of list) if (tag?.name != null) cache.set(tag.name, Number(tag.category) || 0);
-        for (const name of chunk) if (!cache.has(name)) cache.set(name, 0);
-      } catch (error) {
-        console.warn('⚠️ Could not look tag categories up; those tags count as general for now:', error.message);
-        break;
-      }
-    }
-    if (missing.length) this.saveTagCategories();
-    return cache;
-  }
-
-  tagCategoryPath() {
-    const dir = this.settingsService?.userDataPath || require('os').tmpdir();
-    return path.join(dir, TAG_CATEGORY_FILE);
-  }
-
-  saveTagCategories() {
-    clearTimeout(this.tagCategorySaveTimer);
-    this.tagCategorySaveTimer = setTimeout(() => {
-      try {
-        let entries = [...this.tagCategoryCache.entries()];
-        if (entries.length > MAX_TAG_CATEGORIES) entries = entries.slice(entries.length - MAX_TAG_CATEGORIES);
-        fs.writeFileSync(this.tagCategoryPath(), JSON.stringify(Object.fromEntries(entries)));
-      } catch (error) {
-        console.warn('⚠️ Could not save tag categories:', error.message);
-      }
-    }, 1000);
+    this.tagCategoryBaseUrl = baseUrl;
+    return this.tagCategoryStore.categoriesFor(names);
   }
 
   /**
@@ -819,7 +782,7 @@ async getPopularArtists(limit = 20) {
     
     popularPosts.forEach(post => {
       if (post.tags && post.tags.artist) {
-        post.tags.artist.forEach(artist => {
+        post.tags.artist.filter(artist => !NOT_ARTISTS.has(artist)).forEach(artist => {
           artistCounts[artist] = (artistCounts[artist] || 0) + 1;
         });
       }

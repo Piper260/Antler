@@ -9,7 +9,7 @@ const sharp = require('sharp');
 const health = require('../services/datasetHealth');
 const ComicVisionService = require('../services/ComicVisionService');
 const { findTagger } = require('../utils/taggers');
-const { parseDatasetFolderName } = require('../utils/datasetFolders');
+const { listDatasets } = require('../utils/datasetLibraries');
 const { writeFileSafe } = require('../utils/safeWrite');
 
 const inside = (child, parent) => {
@@ -28,24 +28,7 @@ class DatasetHealthIPC {
 
   /** Every dataset folder in the user's libraries. */
   datasets() {
-    const { libraries } = this.settingsService.getLibraries();
-    const out = [];
-    for (const library of libraries) {
-      let entries = [];
-      try {
-        entries = fs.readdirSync(library.path, { withFileTypes: true });
-      } catch {
-        continue;
-      }
-      for (const entry of entries) {
-        if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.toLowerCase() === 'bak') continue;
-        const parsed = parseDatasetFolderName(entry.name);
-        const type = parsed?.type || library.type;
-        if (!type) continue; // not a dataset folder (scripts, exports...)
-        out.push({ path: path.join(library.path, entry.name), folder: entry.name, name: parsed?.name || entry.name, type, library: library.name });
-      }
-    }
-    return out.sort((a, b) => a.folder.localeCompare(b.folder, undefined, { sensitivity: 'base' }));
+    return listDatasets(this.settingsService.getLibraries().libraries);
   }
 
   /** A dataset path from the renderer, only if it's one of the user's datasets. */

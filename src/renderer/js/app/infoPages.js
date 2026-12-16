@@ -267,6 +267,16 @@ setupAboutEventListeners() {
     checkUpdatesBtn.addEventListener('click', () => this.checkForUpdates());
   }
 
+  // Version and the latest errors, on the clipboard
+  const copyDiagnosticsBtn = document.getElementById('copy-diagnostics-btn');
+  if (copyDiagnosticsBtn) {
+    copyDiagnosticsBtn.addEventListener('click', async () => {
+      const result = await window.electronAPI?.app?.copyDiagnostics?.();
+      if (result?.success) this.showToast?.(result.problems ? `Diagnostics copied (${result.problems} warnings and errors)` : 'Diagnostics copied (no errors since start)', 'success');
+      else this.showToast?.(`Could not copy diagnostics: ${result?.message || 'unknown error'}`, 'error');
+    });
+  }
+
   // Open the folder holding antler.log
   const openLogsBtn = document.getElementById('open-logs-btn');
   if (openLogsBtn) {

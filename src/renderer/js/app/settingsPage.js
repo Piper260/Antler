@@ -33,6 +33,7 @@ class AppSettingsPage {
     this.setupSettingsEventListeners();
     await this.setupLibrariesSection();
     await this.setupModelsSection();
+    await this.setupAiAccessSection();
 
   } catch (error) {
     console.error('❌ Error setting up settings page:', error);
@@ -487,7 +488,6 @@ class AppSettingsPage {
     const saveBtn = document.getElementById('save-app-settings-btn');
     
     // Get form values
-    const themeSelect = document.getElementById('app-theme');
     const notificationsCheck = document.getElementById('enable-notifications');
     const autoSaveCheck = document.getElementById('auto-save');
     const debugModeCheck = document.getElementById('debug-mode');

@@ -123,4 +123,28 @@ function datasetPath(libraries, defaultId, name, type = 'artist') {
   return path.join(library.path, buildDatasetFolderName(parseDatasetFolderName(name).name, type));
 }
 
-module.exports = { resolveLibraries, datasetType, findDataset, datasetPath };
+/**
+ * Every dataset folder in `libraries`, by folder name. Folders that name no
+ * type in a library without one (scripts, exports...) are not datasets.
+ */
+function listDatasets(libraries) {
+  const out = [];
+  for (const library of libraries) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(library.path, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.toLowerCase() === 'bak') continue;
+      const parsed = parseDatasetFolderName(entry.name);
+      const type = parsed.type || library.type;
+      if (!type) continue;
+      out.push({ path: path.join(library.path, entry.name), folder: entry.name, name: parsed.name || entry.name, type, library: library.name });
+    }
+  }
+  return out.sort((a, b) => a.folder.localeCompare(b.folder, undefined, { sensitivity: 'base' }));
+}
+
+module.exports = { resolveLibraries, datasetType, findDataset, datasetPath, listDatasets };

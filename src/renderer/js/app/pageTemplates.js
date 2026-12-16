@@ -135,6 +135,13 @@ class AppPageTemplates {
           </div>
         </div>
 
+        <!-- AI access -->
+        <div class="settings-section" id="ai-access-settings">
+          <h3><i class="fas fa-plug"></i> AI access</h3>
+          <p class="text-muted mb-3">Lets an AI assistant such as Claude Code use Antler: search, download, tag, check and clean datasets. It works while Antler is open. It can't see your logins or keys, change settings, or delete files. Changes save straight away.</p>
+          <div data-ai-access></div>
+        </div>
+
         <!-- Master Save Button -->
         <div class="settings-section settings-save-section">
           <div class="form-actions form-actions-center">
@@ -229,6 +236,11 @@ class AppPageTemplates {
           <button class="btn btn-secondary" id="open-logs-btn" title="The app's log, and F12 for DevTools">
             <i class="fas fa-file-alt"></i>
             Open Logs
+          </button>
+
+          <button class="btn btn-secondary" id="copy-diagnostics-btn" title="Copies the version and the latest errors, without logins or keys">
+            <i class="fas fa-copy"></i>
+            Copy Diagnostics
           </button>
         </div>
       </div>

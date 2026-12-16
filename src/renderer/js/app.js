@@ -36,6 +36,7 @@ class AntlerApp {
       this.setupModals();
       this.setupToasts();
       this.setupGlobalFooter();
+      this.watchAiAccess();
 
       await this.loadTools(); // ADD THIS LINE
 
@@ -369,8 +370,9 @@ class AntlerApp {
     this.renderProcesses();
 
     return {
-      update: ({ done, current, detail, waiting, onRunNow } = {}) => {
+      update: ({ done, total: newTotal, current, detail, waiting, onRunNow } = {}) => {
         if (process.state !== 'running') return;
+        if (Number.isFinite(newTotal)) process.total = newTotal;
         if (Number.isFinite(done)) process.done = done;
         if (Number.isFinite(current)) process.current = Math.min(1, Math.max(0, current));
         if (typeof detail === 'string') process.detail = detail;
@@ -566,7 +568,6 @@ class AntlerApp {
     const errorModal = document.getElementById('error-modal');
     const errorModalClose = document.getElementById('error-modal-close');
     const errorCloseBtn = document.getElementById('error-close-btn');
-    const errorRetryBtn = document.getElementById('error-retry-btn');
 
     // Close modal handlers
     [errorModalClose, errorCloseBtn].forEach(btn => {
@@ -903,7 +904,6 @@ class AntlerApp {
   showError(message, error = null) {
     console.error('🚨 Showing error:', message, error);
 
-    const errorModal = document.getElementById('error-modal');
     const errorMessage = document.getElementById('error-message');
     const errorDetails = document.getElementById('error-details');
     const errorStack = document.getElementById('error-stack');
@@ -1054,7 +1054,7 @@ class AntlerApp {
 }
 
 // The page methods live in js/app/ (loaded before this file).
-mixMethods(AntlerApp, AppPageTemplates, AppInfoPages, AppSettingsPage, AppModels, AppUpdates, AppLibraries);
+mixMethods(AntlerApp, AppPageTemplates, AppInfoPages, AppSettingsPage, AppModels, AppUpdates, AppLibraries, AppAiAccess);
 
 /**
  * Initialize the application when DOM is ready

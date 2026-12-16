@@ -1,4 +1,5 @@
 const { ipcMain, shell, net } = require('electron');
+const { withRetries } = require('../utils/retry');
 const fs = require('fs').promises;
 const path = require('path');
 const { IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, TEXT_EXTENSIONS, requireFile, requireLocalPath, requireName, requireFileName, requireWebUrl } = require('../utils/pathGuard');
@@ -150,6 +151,62 @@ class UtilsIPC {
     }
   }
 
+  /**
+   * One file from the web, whole. Fails when the site answers anything but
+   * 200 (the status is on the error), when no data arrives for 30 seconds
+   * (a large video still finishes as long as it keeps coming), or when the
+   * file arrives shorter than the site said it would be.
+   * @returns {Promise<Buffer>}
+   */
+  fetchFile(url) {
+    return new Promise((resolve, reject) => {
+      const request = net.request(url);
+      const chunks = [];
+      let stallTimer;
+      const fail = (error) => {
+        clearTimeout(stallTimer);
+        reject(error);
+      };
+      const resetStall = () => {
+        clearTimeout(stallTimer);
+        stallTimer = setTimeout(() => {
+          request.abort();
+          fail(new Error('Download stalled: no data for 30 seconds'));
+        }, 30000);
+      };
+      resetStall();
+
+      request.on('response', (response) => {
+        if (response.statusCode !== 200) {
+          const error = new Error(`HTTP ${response.statusCode}`);
+          error.status = response.statusCode;
+          request.abort();
+          fail(error);
+          return;
+        }
+        response.on('data', (chunk) => {
+          chunks.push(chunk);
+          resetStall();
+        });
+        response.on('end', () => {
+          clearTimeout(stallTimer);
+          const buffer = Buffer.concat(chunks);
+          const expected = Number([].concat(response.headers['content-length'] || [])[0]);
+          const encoded = response.headers['content-encoding'];
+          if (expected > 0 && !encoded && buffer.length < expected) {
+            fail(new Error(`Download cut short: ${buffer.length} of ${expected} bytes`));
+            return;
+          }
+          resolve(buffer);
+        });
+        response.on('error', fail);
+        response.on('aborted', () => fail(new Error('Download interrupted')));
+      });
+      request.on('error', fail);
+      request.end();
+    });
+  }
+
   setupHandlers() {
     // Download image from URL
     ipcMain.handle('utils:download-image', async (event, data) => {
@@ -165,80 +222,27 @@ class UtilsIPC {
         console.log(`📁 Saving to: ${downloadsPath}`);
                 const filePath = path.join(downloadsPath, requireFileName(fileName, MEDIA_EXTENSIONS));
 
-        // Download image using Electron's net module
-        const request = net.request(requireWebUrl(url));
-        
-                return new Promise((resolve, reject) => {
-          const chunks = [];
-          // Give up when no data has arrived for this long; a large video
-          // still finishes as long as it keeps coming.
-          let stallTimer;
-          const stalled = () => {
-            request.abort();
-            reject(new Error('Download stalled: no data for 30 seconds'));
-          };
-          const resetStall = () => {
-            clearTimeout(stallTimer);
-            stallTimer = setTimeout(stalled, 30000);
-          };
-          resetStall();
-
-          request.on('response', (response) => {
-            console.log(`📥 Response status: ${response.statusCode}`);
-            
-                        if (response.statusCode !== 200) {
-              clearTimeout(stallTimer);
-              reject(new Error(`HTTP ${response.statusCode}: Failed to download image`));
-              return;
-            }
-            
-                        response.on('data', (chunk) => {
-              chunks.push(chunk);
-              resetStall();
-            });
-
-            response.on('end', async () => {
-              clearTimeout(stallTimer);
-              try {
-                const buffer = Buffer.concat(chunks);
-                                await writeFileSafe(filePath, buffer);
-                await this.retireReplacedImages(filePath, data.replaces);
-
-                console.log(`✅ Image saved: ${filePath} (${buffer.length} bytes)`);
-                
-                resolve({
-                  success: true,
-                  filePath: filePath,
-                  message: `Image saved to ${artistName}${subFolder ? `/${subFolder}` : ''} folder`,
-                  size: buffer.length
-                });
-              } catch (writeError) {
-                console.error('❌ Error writing image file:', writeError);
-                reject(writeError);
-              }
-            });
-            
-                        response.on('error', (error) => {
-              clearTimeout(stallTimer);
-              console.error('❌ Response error:', error);
-              reject(error);
-            });
-          });
-          
-                    request.on('error', (error) => {
-            clearTimeout(stallTimer);
-            console.error('❌ Request error:', error);
-            reject(error);
-          });
-          
-          request.end();
+        // A dropped connection, a stall or a busy server gets two more tries.
+        const buffer = await withRetries(() => this.fetchFile(requireWebUrl(url)), {
+          onRetry: (error, n) => console.warn(`⚠️ Download failed (${error.message}); trying again (${n + 1}/3): ${url}`)
         });
-        
+        await writeFileSafe(filePath, buffer);
+        await this.retireReplacedImages(filePath, data.replaces);
+
+        console.log(`✅ Image saved: ${filePath} (${buffer.length} bytes)`);
+
+        return {
+          success: true,
+          filePath: filePath,
+          message: `Image saved to ${artistName}${subFolder ? `/${subFolder}` : ''} folder`,
+          size: buffer.length
+        };
+
       } catch (error) {
         console.error('❌ Error downloading image:', error);
         return {
           success: false,
-          message: `Failed to download image: ${error.message}`
+          message: `Failed to download image: ${error.message}${error.attempts > 1 ? ` (after ${error.attempts} tries)` : ''}`
         };
       }
     });

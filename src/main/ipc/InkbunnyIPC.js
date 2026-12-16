@@ -1,5 +1,6 @@
 // src/main/ipc/InkbunnyIPC.js - Inkbunny search for Artist/Character Search
 const { ipcMain } = require('electron');
+const { errorText } = require('../utils/errorText');
 
 class InkbunnyIPC {
   constructor(inkbunnyService, settingsService) {
@@ -15,7 +16,7 @@ class InkbunnyIPC {
         return { success: true, ...result };
       } catch (error) {
         console.error(`❌ Inkbunny ${mode} search error for ${name}:`, error);
-        return { success: false, message: error.userMessage || error.message, type: error.type || 'unknown-error' };
+        return { success: false, message: errorText(error), type: error.type || 'unknown-error' };
       }
     };
 

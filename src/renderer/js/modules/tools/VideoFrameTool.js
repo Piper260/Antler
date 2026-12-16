@@ -1,18 +1,12 @@
 import { openFrameSource } from './video-frames/frameSources.js';
+import { FrameMeasurer, FrameSaver, MAX_SAMPLES, fileFromPath } from './video-frames/frames.js';
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 console.log('🔧 VideoFrameTool module loading...');
 
-const MAX_SAMPLES = 5000;
-const THUMB_EDGE = 240;
 const SETTINGS_KEY = 'piper-aio:video-frames:settings';
 const DEFAULT_SETTINGS = { step: 0.25, difference: 5, format: 'png' };
-const FORMATS = {
-  png: { type: 'image/png', extension: '.png' },
-  jpg: { type: 'image/jpeg', extension: '.jpg', quality: 0.95 },
-  webp: { type: 'image/webp', extension: '.webp', quality: 0.95 }
-};
 
 const formatTime = (seconds) => {
   const minutes = Math.floor(seconds / 60);
@@ -366,14 +360,12 @@ class VideoFrameTool {
   /** Opens a video picked from a dataset, which has a path but no browser File yet. */
   async _openPath(filePath) {
     if (!filePath) return;
-    const read = await window.electronAPI.utils.readVideoFile(filePath);
     this.container.querySelector('#vf-video-select').value = '';
-    if (!read.success) {
-      this.showToast(read.message || 'Could not open that file', 'error');
-      return;
+    try {
+      await this._open(await fileFromPath(filePath), filePath);
+    } catch (error) {
+      this.showToast(error.message, 'error');
     }
-    const name = filePath.split(/[\\/]/).pop();
-    await this._open(new File([new Uint8Array(read.data)], name, { type: read.mime }), filePath);
   }
 
   async _open(file, knownPath = null) {
@@ -445,41 +437,10 @@ class VideoFrameTool {
 
   /** Reduces a frame to what choosing needs: a thumbnail and its measurements. */
   async _measure(image, position, time) {
-    if (!this.thumbCanvas) {
-      this.thumbCanvas = document.createElement('canvas');
-      this.signatureCanvas = document.createElement('canvas');
-      this.signatureCanvas.width = window.FrameSelect.SIGNATURE_WIDTH;
-      this.signatureCanvas.height = window.FrameSelect.SIGNATURE_HEIGHT;
-    }
-    const scale = Math.min(1, THUMB_EDGE / Math.max(this.source.width, this.source.height));
-    const width = Math.max(1, Math.round(this.source.width * scale));
-    const height = Math.max(1, Math.round(this.source.height * scale));
-    if (this.thumbCanvas.width !== width || this.thumbCanvas.height !== height) {
-      this.thumbCanvas.width = width;
-      this.thumbCanvas.height = height;
-    }
-
-    const thumb = this.thumbCanvas.getContext('2d', { willReadFrequently: true });
-    thumb.fillStyle = '#ffffff';
-    thumb.fillRect(0, 0, width, height);
-    thumb.drawImage(image, 0, 0, width, height);
-
-    const small = this.signatureCanvas.getContext('2d', { willReadFrequently: true });
-    small.drawImage(this.thumbCanvas, 0, 0, this.signatureCanvas.width, this.signatureCanvas.height);
-
-    const { toGrey, contrast, sharpness } = window.FrameSelect;
-    const signature = toGrey(small.getImageData(0, 0, this.signatureCanvas.width, this.signatureCanvas.height).data);
-    const grey = toGrey(thumb.getImageData(0, 0, width, height).data);
-    const blob = await new Promise(resolve => this.thumbCanvas.toBlob(resolve, 'image/jpeg', 0.8));
-
-    return {
-      position,
-      time,
-      signature,
-      sharpness: sharpness(grey, width),
-      contrast: contrast(signature),
-      thumb: URL.createObjectURL(blob)
-    };
+    this.measurer = this.measurer || new FrameMeasurer();
+    const measured = this.measurer.measure(image, this.source);
+    const blob = await new Promise(resolve => this.measurer.thumb.toBlob(resolve, 'image/jpeg', 0.8));
+    return { position, time, ...measured, thumb: URL.createObjectURL(blob) };
   }
 
   _renderGrid() {
@@ -535,12 +496,8 @@ class VideoFrameTool {
 
   async _writeFrames(run) {
     const frames = this._ticked();
-    const format = FORMATS[this.settings.format];
+    const saver = new FrameSaver(this.source, this.stem, this.folder, this.settings.format);
     const process = window.app?.startProcess?.({ toolId: this.id, label: 'Saving frames', total: frames.length });
-    const canvas = document.createElement('canvas');
-    canvas.width = this.source.width;
-    canvas.height = this.source.height;
-    const context = canvas.getContext('2d');
     let saved = 0;
     let existing = 0;
     let failed = 0;
@@ -552,20 +509,7 @@ class VideoFrameTool {
       process?.update({ done: i, detail: this.stem });
 
       try {
-        const { image } = await this.source.frameAt(sample.position);
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        if (format.type === 'image/jpeg') {
-          context.fillStyle = '#ffffff';
-          context.fillRect(0, 0, canvas.width, canvas.height);
-        }
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, format.type, format.quality));
-        if (!blob) throw new Error('Could not encode the frame');
-        const fileName = `${this.stem}_${String(Math.round(sample.time * 1000)).padStart(8, '0')}${format.extension}`;
-        const result = await window.electronAPI.videoFrames.saveFrame(this.folder, fileName, await blob.arrayBuffer());
-        if (!result.success) throw new Error(result.message || 'Save failed');
-        if (result.existed) existing++;
+        if (await saver.save(sample)) existing++;
         else saved++;
       } catch (error) {
         console.error(`Failed to save the frame at ${sample.time}s:`, error);

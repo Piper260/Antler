@@ -7,6 +7,7 @@
 // app, so there Antler only says a new version is out and links to it.
 // Running from source never updates itself; use git pull.
 const { app } = require('electron');
+const { userAgent } = require('../utils/userAgent');
 
 const OWNER = 'Piper260';
 const REPO = 'Antler';
@@ -126,7 +127,7 @@ class UpdateService {
     this.setStatus({ state: 'checking', error: null });
     try {
       const response = await this.fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Antler-App' },
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': userAgent() },
         signal: AbortSignal.timeout(15000)
       });
       if (response.status === 404) {

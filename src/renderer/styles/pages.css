@@ -294,3 +294,77 @@
   gap: 6px;
   padding-top: 2px;
 }
+
+/* Settings > AI access */
+.ai-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ai-row .form-group {
+  flex: 1 1 220px;
+}
+
+.ai-gap {
+  margin-top: 16px;
+}
+
+#ai-access-settings .library-note {
+  display: block;
+}
+
+#ai-access-settings .form-actions + .library-note {
+  margin-top: 8px;
+}
+
+#ai-access-settings .is-error {
+  color: var(--error);
+}
+
+.ai-folders {
+  margin-top: 8px;
+}
+
+.ai-activity {
+  max-height: 260px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.ai-activity-row {
+  display: flex;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.ai-activity-row + .ai-activity-row {
+  border-top: 1px solid var(--border-primary);
+}
+
+.ai-activity-time {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.ai-activity-tool {
+  flex-shrink: 0;
+  width: 170px;
+  color: var(--text-primary);
+}
+
+.ai-activity-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

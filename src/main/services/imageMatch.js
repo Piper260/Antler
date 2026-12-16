@@ -14,6 +14,7 @@
  * downloading the whole file.
  */
 const sharp = require('sharp');
+const { userAgent } = require('../utils/userAgent');
 
 const HEAD_BYTES = 64 * 1024;
 const HEAD_BYTES_RETRY = 1024 * 1024; // JPEGs with big EXIF/ICC blocks put the size further in
@@ -29,7 +30,7 @@ const BIGGER = 1.05;       // pixel ratio that counts as an upgrade
 
 /** e621's image host refuses requests without an e621 Referer. */
 function headersFor(url) {
-  const headers = { 'User-Agent': 'Antler/1.0' };
+  const headers = { 'User-Agent': userAgent() };
   try {
     const host = new URL(url).hostname;
     if (/(^|\.)e621\.net$|(^|\.)e926\.net$/.test(host)) headers.Referer = 'https://e621.net/';

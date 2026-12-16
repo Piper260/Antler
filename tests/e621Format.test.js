@@ -54,7 +54,7 @@ describe('e621Format', () => {
 });
 
 describe('E621Service.makeRequest', () => {
-  const settings = { getE621Credentials: () => ({ isConfigured: false }), userDataPath: require('os').tmpdir() };
+  const settings = { getE621Credentials: () => ({ isConfigured: false }), userDataPath: require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'antler-e621-')) };
   let urls;
   const respond = (bodies) => {
     urls = [];
@@ -67,7 +67,6 @@ describe('E621Service.makeRequest', () => {
   const service = () => {
     const s = new E621Service(settings);
     s.rateLimit = 0;
-    s.saveTagCategories = () => {};
     return s;
   };
   afterEach(() => { delete global.fetch; });

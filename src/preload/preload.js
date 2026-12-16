@@ -57,6 +57,7 @@ const electronAPI = {
     maximizeRestore: () => safeSend('app:maximize-restore'),
     getInfo: () => safeInvoke('app:get-info'),
     openLogs: () => safeInvoke('app:open-logs'),
+    copyDiagnostics: () => safeInvoke('app:copy-diagnostics'),
     getCommitHistory: (limit) => safeInvoke('app:get-commit-history', limit)
   },
 
@@ -308,6 +309,20 @@ const electronAPI = {
     getLibraries: () => safeInvoke('storage:get-libraries'),
     saveLibraries: (libraries, defaultId) => safeInvoke('storage:save-libraries', libraries, defaultId),
     openLibrary: (id) => safeInvoke('storage:open-library', id)
+  },
+
+  // AI access (Settings > AI access). The token never comes here: copying
+  // the connection is done by the main process.
+  mcp: {
+    getStatus: () => safeInvoke('mcp:status'),
+    configure: (changes) => safeInvoke('mcp:configure', changes),
+    newToken: () => safeInvoke('mcp:new-token'),
+    copyConnection: (kind, address) => safeInvoke('mcp:copy-connection', kind, address),
+    addFolder: () => safeInvoke('mcp:add-folder'),
+    removeFolder: (folder) => safeInvoke('mcp:remove-folder', folder),
+    stopJobs: () => safeInvoke('mcp:stop-jobs'),
+    onActivity: (callback) => safeOn('mcp:activity', callback),
+    onJob: (callback) => safeOn('mcp:job', callback)
   },
 
   // Model downloads (Settings > Models and the first-run prompt)

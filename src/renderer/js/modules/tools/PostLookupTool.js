@@ -553,7 +553,7 @@ class PostLookupTool extends BaseTool {
       
     } catch (error) {
       console.error(`[ERROR] Error fetching post ${postId}:`, error);
-      this.showError('Failed to fetch post data', error);
+      this.showError(`Failed to fetch post data: ${error?.message || error}`, error);
     } finally {
       this.hideLoading();
     }

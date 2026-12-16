@@ -1,5 +1,6 @@
 // src/main/ipc/E621IPC.js - Enhanced E621 IPC handlers with file URL support
 const { ipcMain } = require('electron');
+const { errorText } = require('../utils/errorText');
 
 class E621IPC {
   constructor(e621Service) {
@@ -46,7 +47,7 @@ class E621IPC {
 
         return {
           success: false,
-          message: error.userMessage || error.message,
+          message: errorText(error),
           type: error.type || 'unknown-error',
           postId: String(postId),
           details: {
@@ -91,7 +92,7 @@ class E621IPC {
 
         return {
           success: false,
-          message: error.userMessage || error.message,
+          message: errorText(error),
           type: error.type || 'unknown-error',
           query: { tags, limit },
           details: {
@@ -136,7 +137,7 @@ class E621IPC {
 
         return {
           success: false,
-          message: error.userMessage || error.message,
+          message: errorText(error),
           type: error.type || 'unknown-error',
           period,
           limit,
@@ -234,7 +235,7 @@ ipcMain.handle('e621:artist-suggestions', async (event, query, limit = 10) => {
     
     return {
       success: false,
-      message: error.userMessage || error.message,
+      message: errorText(error),
       type: error.type || 'unknown-error',
       query,
       timestamp: new Date().toISOString()
@@ -286,7 +287,7 @@ ipcMain.handle('e621:search-by-artist', async (event, artistName, options = {}) 
     
     return {
       success: false,
-      message: error.userMessage || error.message,
+      message: errorText(error),
       type: error.type || 'unknown-error',
       artist: artistName,
       details: {
@@ -318,7 +319,7 @@ ipcMain.handle('e621:popular-artists', async (event, limit = 20) => {
     
     return {
       success: false,
-      message: error.userMessage || error.message,
+      message: errorText(error),
       type: error.type || 'unknown-error',
       limit,
       timestamp: new Date().toISOString()
@@ -370,7 +371,7 @@ ipcMain.handle('e621:search-by-character', async (event, characterName, options 
     
     return {
       success: false,
-      message: error.userMessage || error.message,
+      message: errorText(error),
       type: error.type || 'unknown-error',
       character: characterName,
       details: {
@@ -403,7 +404,7 @@ ipcMain.handle('e621:tag-suggestions', async (event, query, options = {}) => {
     
     return {
       success: false,
-      message: error.userMessage || error.message,
+      message: errorText(error),
       type: error.type || 'unknown-error',
       query,
       options,
@@ -441,7 +442,7 @@ ipcMain.handle('e621:tag-suggestions', async (event, query, options = {}) => {
         
         return {
           success: false,
-          message: error.userMessage || error.message,
+          message: errorText(error),
           type: error.type || 'unknown-error',
           postId: String(postId),
           timestamp: new Date().toISOString()
@@ -472,7 +473,7 @@ ipcMain.handle('e621:tag-suggestions', async (event, query, options = {}) => {
         
         return {
           success: false,
-          message: error.userMessage || error.message,
+          message: errorText(error),
           type: error.type || 'unknown-error',
           postId: String(postId),
           timestamp: new Date().toISOString()
@@ -504,7 +505,7 @@ ipcMain.handle('e621:tag-suggestions', async (event, query, options = {}) => {
 
         return {
           success: false,
-          message: error.userMessage || error.message,
+          message: errorText(error),
           type: error.type || 'search-error',
           query: String(query),
           tags: [],

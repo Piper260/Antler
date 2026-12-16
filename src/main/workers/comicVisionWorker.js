@@ -50,6 +50,7 @@
 const fs = require('fs');
 const { writeFileSafeSync } = require('../utils/safeWrite');
 const path = require('path');
+const { userAgent } = require('../utils/userAgent');
 const sharp = require('sharp');
 const { detectPanels, estimateGutterColor, sortReadingOrder, colorMask, floodFromBorder } = require('../services/panelDetect');
 const { INPUT_SIZES, letterbox, decodeOutput, nonMaxSuppression, meanScore, pickMostConfident } = require('../services/panelModel');
@@ -226,7 +227,7 @@ async function lookupCategories(tags, vocabulary) {
     const names = missing.slice(i, i + 100);
     try {
       const res = await fetch(`https://e621.net/tags.json?search[name]=${encodeURIComponent(names.join(','))}&limit=320`,
-                { headers: { 'User-Agent': 'Antler/1.0 (panel tags)' }, signal: AbortSignal.timeout(15000) });
+                { headers: { 'User-Agent': userAgent('panel tags') }, signal: AbortSignal.timeout(15000) });
       if (!res.ok) {
         categoriesKnown = false;
         continue;

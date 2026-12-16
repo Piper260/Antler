@@ -6,7 +6,12 @@ const fs = require('fs');
 const path = require('path');
 const util = require('util');
 
+const os = require('os');
+
 const MAX_BYTES = 5 * 1024 * 1024;
+// The latest warnings and errors, for About > Copy Diagnostics.
+const MAX_PROBLEMS = 60;
+const problems = [];
 
 let stream = null;
 let file = null;
@@ -36,6 +41,10 @@ function startLogFile(userDataDir) {
       try {
         const line = `${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} ${util.format(...args)}\n`;
         stream.write(line);
+        if (level === 'warn' || level === 'error') {
+          problems.push(line.trimEnd());
+          if (problems.length > MAX_PROBLEMS) problems.shift();
+        }
         written += line.length;
         if (written > 256 * 1024) {
           written = 0;
@@ -50,4 +59,23 @@ function startLogFile(userDataDir) {
 
 const logDir = () => (file ? path.dirname(file) : null);
 
-module.exports = { startLogFile, logDir };
+/**
+ * Text that is safe to paste somewhere public: the home folder (which holds
+ * the account name) becomes ~, and logins, keys and session ids in web
+ * addresses or headers are blanked.
+ */
+function scrub(text, home = os.homedir()) {
+  let out = String(text);
+  for (const form of new Set([home, home.replace(/\\/g, '/'), home.replace(/\\/g, '\\\\')])) {
+    if (form) out = out.split(form).join('~');
+  }
+  return out
+    .replace(/\b(login|username|user|api_key|apikey|password|sid|token|auth_token|ct0)=[^&\s"']+/gi, '$1=***')
+    .replace(/\b(Authorization|Cookie)(["']?\s*[:=]\s*)[^\n]+/gi, '$1$2***')
+    .replace(/\(by [^)]+ on e621\)/g, '(by *** on e621)');
+}
+
+/** The latest warnings and errors, scrubbed, oldest first. */
+const recentProblems = () => problems.map(line => scrub(line));
+
+module.exports = { startLogFile, logDir, scrub, recentProblems };

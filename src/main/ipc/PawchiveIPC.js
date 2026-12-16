@@ -1,7 +1,8 @@
 // src/main/ipc/PawchiveIPC.js - Pawchive search and the e621 upgrade finder for Artist/Character Search
 const { ipcMain } = require('electron');
+const { errorText } = require('../utils/errorText');
 
-const failed = (error) => ({ success: false, message: error.userMessage || error.message, type: error.type || 'unknown-error' });
+const failed = (error) => ({ success: false, message: errorText(error), type: error.type || 'unknown-error' });
 
 class PawchiveIPC {
   constructor(pawchiveService, upgradeFinder) {

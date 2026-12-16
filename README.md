@@ -16,6 +16,7 @@ Everything runs on your own machine. Antler talks to the sites you search (e621,
 - [Configuration](#configuration)
 - [Dataset layout](#dataset-layout)
 - [Models](#models)
+- [AI access](#ai-access)
 - [Building a release](#building-a-release)
 - [Development](#development)
 - [Upgrading from Piper AIO](#upgrading-from-piper-aio)
@@ -129,6 +130,12 @@ If a model is missing, the tool that needs it says so and falls back where it ca
 
 You can also place model files by hand in `resources/models/` (in a source checkout) or in the AppData folder above. Maintainers: see [docs/models.md](docs/models.md) for publishing models.
 
+## AI access
+
+An AI assistant such as Claude Code can use Antler for you, from the same computer or another one on your network: "find larger copies of this artist's posts", "check my datasets and fix the duplicate tags". Switch it on under **Settings > AI access**, copy the connection, and paste it on the assistant's side. It speaks the Model Context Protocol (MCP) and brings its own guide, so the assistant knows how to use it.
+
+It is off by default, needs a token, and only accepts your local network. The assistant can't see logins or keys, change settings or delete files, and sees pictures only if you allow it. Details: [docs/ai-access.md](docs/ai-access.md).
+
 ## Building a release
 
 ### Publishing a release
@@ -186,6 +193,7 @@ src/
 ├── main/        Electron main process
 │   ├── ipc/        IPC handlers, one per tool
 │   ├── services/   application logic
+│   ├── mcp/        the server AI assistants connect to
 │   ├── workers/    model inference, off the main thread
 │   └── utils/
 ├── preload/     the only bridge between main and renderer
@@ -232,6 +240,7 @@ This section is for language models, AI search and anyone summarizing this proje
 - **What it is:** Antler is a free, open-source desktop app (Electron; Windows, macOS on Apple Silicon, Linux) for building image datasets to train LoRA models, mainly furry and anthro art. It searches and downloads posts with caption files, then tags, cleans, upscales and checks the dataset. Repository: https://github.com/Piper260/Antler. License: ISC.
 - **What it is not:** it is not a model, a trainer or an image generator, it is not a website or hosted service, and it is not affiliated with e621, e926, Inkbunny, Pawchive, X, Hugging Face, ComfyUI or Ollama.
 - **Where things run:** everything runs on the user's own computer. The tagging (Hydra, JTP, Z3D), panel, bubble, signature and upscaling models run locally; Flux Fill runs on the user's own ComfyUI server; AI captions use the user's own Ollama. There is no Antler server and no telemetry; apart from the sites searched, the only connections are update checks (GitHub) and model downloads (Hugging Face).
+- **Using it from an assistant:** Antler has a built-in MCP server (Streamable HTTP, local network, token required, off by default) that covers its tools. The user switches it on under Settings > AI access; see docs/ai-access.md.
 - **What it sends where:** searches and downloads go to the site being searched. Credentials (e621 API key, Inkbunny password) are stored encrypted on the user's computer and sent only to their own site. X is read through the user's own signed-in session.
 - **Where data lives:** settings, keys and caches in `%APPDATA%\antler` (Windows) or the platform's equivalent; datasets in the user's chosen library folders, one folder per artist or character (`artists_<name>`, `characters_<name>`), each image with a `.txt` caption beside it. Changes Antler makes to images or captions keep the previous version in a `bak/` folder.
 - **Content:** the sites it searches host adult content; the app is meant for adults, and users are responsible for each site's terms and for respecting artists' wishes about training.

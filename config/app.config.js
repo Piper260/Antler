@@ -84,7 +84,7 @@ const config = {
       enabled: true,
       maxsize: 5242880, // 5MB
       maxFiles: 5
-      // Note: Actual log file paths are configured in logging.config.js using app.getPath('userData')
+      // Note: Actual log file paths are set in src/main/utils/logFile.js, under app.getPath('userData')
     },
     console: {
       enabled: true,

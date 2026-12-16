@@ -34,18 +34,49 @@ module.exports = [
                 navigator: "readonly",
                 performance: "readonly",
                 requestAnimationFrame: "readonly",
-                cancelAnimationFrame: "readonly"
+                cancelAnimationFrame: "readonly",
+                URLSearchParams: "readonly",
+                setImmediate: "readonly",
+                WebSocket: "readonly",
+                FormData: "readonly"
             }
         },
         rules: {
-            "no-unused-vars": "warn",
+            // Unused parameters are left alone: they often document a
+            // handler's signature (event, error).
+            "no-unused-vars": ["warn", { args: "none", ignoreRestSiblings: true, destructuredArrayIgnorePattern: "^_" }],
             "no-undef": "warn"
         }
     },
     {
         files: ["src/renderer/**/*.js"],
         languageOptions: {
-            sourceType: "module"
+            sourceType: "module",
+            globals: {
+                ResizeObserver: "readonly",
+                MutationObserver: "readonly",
+                createImageBitmap: "readonly",
+                getComputedStyle: "readonly",
+                Image: "readonly",
+                File: "readonly",
+                Node: "readonly",
+                prompt: "readonly",
+                self: "readonly",
+                // Classic scripts loaded by index.html before the code that uses them.
+                BaseTool: "readonly",
+                mixMethods: "readonly",
+                AppPageTemplates: "readonly",
+                AppInfoPages: "readonly",
+                AppSettingsPage: "readonly",
+                AppModels: "readonly",
+                AppUpdates: "readonly",
+                AppLibraries: "readonly",
+                AppAiAccess: "readonly"
+            }
+        },
+        rules: {
+            // The App* mixins are picked up by app.js through the page, not an import.
+            "no-unused-vars": ["warn", { args: "none", ignoreRestSiblings: true, destructuredArrayIgnorePattern: "^_", varsIgnorePattern: "^App[A-Z]" }]
         }
     }
 ];

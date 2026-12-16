@@ -1,8 +1,9 @@
 // src/main/ipc/XIPC.js - X (Twitter) sign-in and search for Artist/Character Search
 const { ipcMain, BrowserWindow } = require('electron');
+const { errorText } = require('../utils/errorText');
 const { handlesFromUrls } = require('../services/xTimeline');
 
-const failed = (error) => ({ success: false, message: error.userMessage || error.message, type: error.type || 'unknown-error' });
+const failed = (error) => ({ success: false, message: errorText(error), type: error.type || 'unknown-error' });
 
 class XIPC {
   constructor(xService, e621Service) {

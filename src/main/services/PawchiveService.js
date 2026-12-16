@@ -15,6 +15,7 @@
  *  - Tags come as a Postgres array literal: '{"Black Apron","fox"}'.
  *  - No scores, favourite counts, ratings or image sizes.
  */
+const { userAgent } = require('../utils/userAgent');
 const HOST = 'https://pawchive.pw';
 const API = `${HOST}/api/v1`;
 const THUMB_HOST = 'https://img.pawchive.pw';
@@ -185,7 +186,7 @@ class PawchiveService {
     const url = `${API}${path}${qs.size ? `?${qs}` : ''}`;
     let response;
     try {
-      response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'Antler/1.0' }, signal: AbortSignal.timeout(30000) });
+      response = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': userAgent() }, signal: AbortSignal.timeout(30000) });
     } catch (error) {
       const timeout = error.name === 'TimeoutError';
       throw failure(timeout ? 'Pawchive took too long to answer' : 'Network error. Please check your internet connection.', timeout ? 'timeout' : 'network-error');

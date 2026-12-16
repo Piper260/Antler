@@ -1,5 +1,5 @@
 // src/main/main.js - Enhanced with setup window
-const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -9,7 +9,7 @@ migrateLegacyUserData(app.getPath('appData'), app.getPath('userData'));
 
 // Copy the main process's console to <user data>/logs/antler.log, so an
 // installed copy can be debugged (About > Open Logs).
-const { startLogFile, logDir } = require('./utils/logFile');
+const { startLogFile, logDir, recentProblems } = require('./utils/logFile');
 try { startLogFile(app.getPath('userData')); } catch (error) { console.error('Could not start the log file:', error); }
 
 // Import services
@@ -38,6 +38,9 @@ const VideoFrameIPC = require('./ipc/VideoFrameIPC');
 const CleanupIPC = require('./ipc/CleanupIPC');
 const ModelsIPC = require('./ipc/ModelsIPC');
 const CaptionIPC = require('./ipc/CaptionIPC');
+const McpIPC = require('./ipc/McpIPC');
+const { McpService } = require('./mcp/McpService');
+const { recordHandlers } = require('./mcp/handlers');
 const versionInfo = require('../shared/version');
 
 // Log version information on startup
@@ -69,13 +72,13 @@ try {
 
 let mainWindow;
 let settingsService;
-let settingsIPC;
 let e621Service;
-let e621IPC;
-let utilsIPC;
-let tagEditorIPC;
 let updateService;
-let updateIPC;
+let mcpService;
+
+// AI clients use the same handlers as the window, so note each one as it is
+// registered. This has to come before any service sets its handlers up.
+const ipcHandlers = recordHandlers(ipcMain);
 
 console.log('🚀 Starting Antler...');
 
@@ -202,17 +205,17 @@ async function setupServices() {
   // Initialize AI service
   
   // Initialize IPC handlers
-  settingsIPC = new SettingsIPC(settingsService);
-  e621IPC = new E621IPC(e621Service);
+  new SettingsIPC(settingsService);
+  new E621IPC(e621Service);
   new InkbunnyIPC(new InkbunnyService(settingsService), settingsService);
   const pawchiveService = new PawchiveService();
   new PawchiveIPC(pawchiveService, new UpgradeFinder(pawchiveService, path.join(app.getPath('userData'), 'pawchive-upgrades.json'), {
     allPosts: (artist, site, onPage) => e621Service.allPostsByArtist(artist, { site, onPage })
   }));
   new XIPC(new XService(app.getPath('userData')), e621Service);
-  utilsIPC = new UtilsIPC(settingsService);
-  tagEditorIPC = new TagEditorIPC(settingsService);
-  updateIPC = new UpdateIPC(updateService);
+  new UtilsIPC(settingsService);
+  new TagEditorIPC(settingsService);
+  new UpdateIPC(updateService);
   new DialogIPC();
   new SystemIPC();
   new ImageUpscalerIPC();
@@ -223,6 +226,15 @@ async function setupServices() {
   new CleanupIPC();
   new ModelsIPC();
   new CaptionIPC(settingsService);
+
+  mcpService = new McpService({
+    settingsService,
+    handlers: ipcHandlers,
+    getWindow: () => mainWindow,
+    version: versionInfo.toObject().version
+  });
+  new McpIPC(mcpService);
+  await mcpService.apply();
 
   console.log('✅ Services initialized');
 }
@@ -283,6 +295,27 @@ function setupWindowControls() {
     if (!dir) return { success: false, message: 'Logging is not running' };
     const failure = await shell.openPath(dir);
     return failure ? { success: false, message: failure } : { success: true, path: dir };
+  });
+
+  // What to paste when reporting a problem: versions, which sources are set
+  // up (never their logins or keys), and the latest warnings and errors.
+  ipcMain.handle('app:copy-diagnostics', () => {
+    try {
+      const version = versionInfo.toObject();
+      const problems = recentProblems();
+      const text = [
+        `Antler ${version.displayVersion || version.version}`,
+        `${process.platform} ${process.arch}, Electron ${process.versions.electron}, Chrome ${process.versions.chrome}`,
+        `e621 account set up: ${settingsService?.getE621Credentials?.().isConfigured ? 'yes' : 'no'}`,
+        '',
+        problems.length ? `Latest warnings and errors (${problems.length}):` : 'No warnings or errors since Antler started.',
+        ...problems
+      ].join('\n');
+      clipboard.writeText(text);
+      return { success: true, problems: problems.length };
+    } catch (error) {
+      return { success: false, message: error.message };
+    }
   });
 
   // Get commit history

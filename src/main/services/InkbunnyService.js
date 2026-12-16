@@ -10,6 +10,7 @@
  * work. Logging in shows what that account's own rating settings allow; the
  * account needs "Enable API access" turned on in its Inkbunny settings.
  */
+const { userAgent } = require('../utils/userAgent');
 const API = 'https://inkbunny.net';
 // Inkbunny asks API users to go easy; keep requests at least this far apart (ms).
 const REQUEST_GAP = 500;
@@ -107,7 +108,7 @@ class InkbunnyService {
     try {
       response = await fetch(url, {
         method,
-        headers: { Accept: 'application/json', 'User-Agent': 'Antler/1.0', ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+        headers: { Accept: 'application/json', 'User-Agent': userAgent(), ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
         body: method === 'POST' ? body : undefined,
         signal: AbortSignal.timeout(20000)
       });

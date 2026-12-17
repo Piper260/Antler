@@ -7,7 +7,7 @@ const path = require('path');
 const TOPICS = {
   overview: 'What Antler is, how to work with it, and the rules',
   datasets: 'Folder layout, how datasets and files are named, and where backups go',
-  sites: 'e621, e926, Inkbunny, Pawchive and X: what each can do, and its search syntax',
+  sites: 'e621, e926, Inkbunny, Pawchive, Bluesky and X: what each can do, and its search syntax',
   downloading: 'From a search to a dataset, and finding larger copies',
   captions: 'Tags and captions: reading, editing, checking and writing them',
   checking: 'Finding and fixing problems across every dataset',
@@ -64,7 +64,7 @@ function readResource(uri, tools) {
 }
 
 /** What a client's model is told on connecting, before it calls anything. */
-const instructions = () => `Antler is a desktop app for building image datasets for training art models: it finds posts on e621, Inkbunny, Pawchive and X, downloads them with their tags, and checks, tags, captions, upscales and cleans the images. These tools drive the copy running on the user's computer.
+const instructions = () => `Antler is a desktop app for building image datasets for training art models: it finds posts on e621, Inkbunny, Pawchive, Bluesky and X, downloads them with their tags, and checks, tags, captions, upscales and cleans the images. These tools drive the copy running on the user's computer.
 
 Start with antler_guide (how to use it) and antler_status (what is set up). The guide has a topic for each kind of work; read the one you need before doing that work for the first time.
 

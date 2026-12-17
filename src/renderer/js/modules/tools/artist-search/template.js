@@ -47,12 +47,8 @@ export default class ArtistSearchTemplate {
                   </label>
                   <span class="mode-label" id="label-character">Character</span>
                 </div>
-                <select class="posts-filter-control" id="source-select" title="Site to search. e926 is e621's safe-only mirror; Inkbunny without a login in Settings only shows General-rated work; Pawchive has no scores or ratings, and character search there is a text search. X needs you signed in (Settings) and loads posts by scrolling the artist's profile, so it is slower.">
-                  <option value="e621">e621</option>
-                  <option value="e926">e926 (safe)</option>
-                  <option value="inkbunny">Inkbunny</option>
-                  <option value="pawchive">Pawchive</option>
-                  <option value="x">X (Twitter)</option>
+                <select class="posts-filter-control" id="source-select" title="${['Site to search.', ...window.AntlerSites.SITES.map(site => site.note).filter(Boolean)].join(' ').replace(/"/g, '&quot;')}">
+                  ${window.AntlerSites.SITES.map(site => `<option value="${site.id}">${site.label}</option>`).join('')}
                 </select>
               </div>
             </div>
@@ -125,6 +121,7 @@ export default class ArtistSearchTemplate {
                   <div class="toolbar-divider" id="upgrade-divider"></div>
                   <button class="btn btn-sm btn-boost" id="find-upgrades-btn" title="Bring in the artist's Pawchive work: larger copies of the posts here, and work that isn't on e621, mixed into the results."><i class="fas fa-angles-right"></i><span>Pull from Pawchive</span></button>
                   <button class="btn btn-sm btn-secondary" id="find-on-x-btn" title="Find this artist's X account from their e621 page and search it"><i class="fab fa-x-twitter"></i> Find on X</button>
+                  <button class="btn btn-sm btn-secondary" id="find-on-bluesky-btn" title="Find this artist's Bluesky account from their e621 page and search it">Find on Bluesky</button>
                   <div class="toolbar-divider" id="category-toolbar-divider" style="display: none;"></div>
                   <select class="posts-filter-control" id="bulk-category-select" style="display: none;" title="Category folder to apply to selected posts">
                     <option value="">Category: (root)</option>

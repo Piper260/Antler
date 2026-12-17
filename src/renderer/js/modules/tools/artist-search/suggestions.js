@@ -102,18 +102,14 @@ async fetchArtistSuggestions(query) {
     
     let result;
     try {
-      if (this.source === 'x') {
-        // X has no name lookup Antler can call; type the @handle.
+      const site = this.site();
+      if (!site.suggests[this.searchMode === 'artist' ? 'artist' : 'character']) {
+        // X has no name lookup Antler can call; other sites have no character tags.
         this.hideSuggestions();
         return;
       }
-      if (this.source === 'inkbunny' || this.source === 'pawchive') {
-        // Both can suggest artist names, but have no character tags to suggest.
-        if (this.searchMode !== 'artist') {
-          this.hideSuggestions();
-          return;
-        }
-        const names = await window.electronAPI[this.source].getArtistSuggestions(normalizedQuery, this.maxSuggestions);
+      if (site.api !== 'e621') {
+        const names = await window.electronAPI[site.api].getArtistSuggestions(normalizedQuery, this.maxSuggestions);
         result = { success: true, suggestions: names };
       } else if (this.searchMode === 'artist') {
         result = await window.electronAPI.e621.getArtistSuggestions(normalizedQuery, this.maxSuggestions);

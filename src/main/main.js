@@ -19,10 +19,13 @@ const E621Service = require('./services/E621Service');
 const E621IPC = require('./ipc/E621IPC');
 const InkbunnyService = require('./services/InkbunnyService');
 const InkbunnyIPC = require('./ipc/InkbunnyIPC');
+const BlueskyService = require('./services/BlueskyService');
+const BlueskyIPC = require('./ipc/BlueskyIPC');
 const PawchiveService = require('./services/PawchiveService');
 const UpgradeFinder = require('./services/UpgradeFinder');
 const PawchiveIPC = require('./ipc/PawchiveIPC');
 const XService = require('./services/XService');
+const AntlerSites = require('../renderer/js/utils/sites');
 const XIPC = require('./ipc/XIPC');
 const UtilsIPC = require('./ipc/UtilsIPC');
 const TagEditorIPC = require('./ipc/TagEditorIPC');
@@ -101,18 +104,14 @@ function configureCachePath() {
   }
 }
 
-// e621's image CDN rejects (403) cross-site no-cors requests that lack an
-// e621 Referer. The renderer is loaded from file://, so <img> requests carry
-// no Referer and every thumbnail fails. Supply one for e621 image hosts, and
-// the same for Pawchive's image and file servers and Inkbunny's
-// (*.ib.metapix.net, which answers 403 without an inkbunny.net Referer).
+// Some image hosts (e621's, Pawchive's, Inkbunny's *.ib.metapix.net) answer
+// 403 to requests without their own site as Referer. The renderer is loaded
+// from file://, so <img> requests carry none; supply it (see utils/sites.js).
 function configureImageReferer() {
-  const filter = { urls: ['https://static1.e621.net/*', 'https://static1.e926.net/*', 'https://*.pawchive.pw/*', 'https://*.ib.metapix.net/*'] };
-  session.defaultSession.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
-    const referer = details.url.includes('pawchive.pw') ? 'https://pawchive.pw/'
-      : details.url.includes('.ib.metapix.net') ? 'https://inkbunny.net/'
-        : 'https://e621.net/';
-    callback({ requestHeaders: { ...details.requestHeaders, Referer: referer } });
+  const hosts = AntlerSites.SITES.flatMap(site => site.imageHosts).filter(h => h.referer);
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: hosts.map(h => `${h.csp}/*`) }, (details, callback) => {
+    const referer = AntlerSites.imageHostOf(details.url)?.referer;
+    callback({ requestHeaders: referer ? { ...details.requestHeaders, Referer: referer } : details.requestHeaders });
   });
 }
 
@@ -213,6 +212,7 @@ async function setupServices() {
     allPosts: (artist, site, onPage) => e621Service.allPostsByArtist(artist, { site, onPage })
   }));
   new XIPC(new XService(app.getPath('userData')), e621Service);
+  new BlueskyIPC(new BlueskyService({ dataDir: app.getPath('userData'), e621: e621Service }));
   new UtilsIPC(settingsService);
   new TagEditorIPC(settingsService);
   new UpdateIPC(updateService);

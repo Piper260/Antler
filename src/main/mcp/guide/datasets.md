@@ -19,7 +19,7 @@ F:\Datasets\                     a library
 
 - The start of the folder's name says what it is: `artists_` or `characters_`. The rest is the name in lower case with spaces, without punctuation.
 - An image and its caption share a name and a folder. Rename neither on its own.
-- Image names come from the site: a plain number is an e621 post, `ib123` Inkbunny, `pc_patreon_1_2` Pawchive.
+- Image names come from the site: a plain number is an e621 post, `ib123` Inkbunny, `pc_patreon_1_2` Pawchive, `bs3lbx2k` Bluesky, `x123` X.
 
 ## Naming a dataset in a call
 

@@ -44,6 +44,7 @@ module.exports = [
           e621: e621.unavailable || (e621.hasCredentials ? 'account set up' : 'no account: some posts are hidden by e621'),
           inkbunny: 'works; without an account only General-rated work',
           pawchive: 'works, no account needed',
+          bluesky: 'works, no account needed',
           x: x.signedIn ? 'signed in' : 'not signed in: the user has to sign in under Settings'
         },
         models: models.unavailable ? models : {

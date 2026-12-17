@@ -21,13 +21,14 @@ const STATUS_TEXT = { upgrade: null, same: 'Same size', variant: 'Variant', ask:
 export default class ArtistSearchUpgrades {
 /** Upgrades are looked for from e621/e926 artist results. */
 upgradeAvailable() {
-  return (this.source === 'e621' || this.source === 'e926') && this.searchMode === 'artist';
+  return Boolean(this.site().upgrades) && this.searchMode === 'artist';
 }
 
 updateUpgradeButton() {
   const show = this.upgradeAvailable();
   if (this.elements.find_upgrades_btn) this.elements.find_upgrades_btn.style.display = show ? '' : 'none';
   if (this.elements.find_on_x_btn) this.elements.find_on_x_btn.style.display = show ? '' : 'none';
+  if (this.elements.find_on_bluesky_btn) this.elements.find_on_bluesky_btn.style.display = show ? '' : 'none';
   if (this.elements.upgrade_divider) this.elements.upgrade_divider.style.display = show ? '' : 'none';
   if (!show && this.elements.upgrade_bar) this.elements.upgrade_bar.style.display = 'none';
   else this.renderUpgradeBar();

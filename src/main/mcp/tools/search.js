@@ -3,7 +3,7 @@ const path = require('path');
 const { str, int, bool, list, oneOf, object } = require('../schema');
 const { compactPost, fullPost, trainingTags, datasetName } = require('../posts');
 
-const SITES = ['e621', 'e926', 'inkbunny', 'pawchive', 'x'];
+const SITES = require('../../../renderer/js/utils/sites').ids;
 const TYPES = ['artist', 'character'];
 const isE621 = (site) => site === 'e621' || site === 'e926';
 const channelFor = (site, action) => `${isE621(site) ? 'e621' : site}:${action}`;
@@ -84,7 +84,7 @@ module.exports = [
     effect: 'read',
     input: object({
       query: str('At least 2 letters'),
-      site: oneOf(['e621', 'inkbunny', 'pawchive'], 'Where to look', { default: 'e621' }),
+      site: oneOf(['e621', 'inkbunny', 'pawchive', 'bluesky'], 'Where to look. On Bluesky it completes handles', { default: 'e621' }),
       kind: oneOf(['artist', 'character', 'tag'], 'What kind of name', { default: 'artist' }),
       limit: int('Most to return', { minimum: 1, maximum: 50, default: 10 })
     }, ['query']),
@@ -99,16 +99,16 @@ module.exports = [
   {
     name: 'search_posts',
     title: 'Search by artist or character',
-    description: 'Posts by an artist or of a character on e621, e926, Inkbunny, Pawchive or X, one short entry each. Posts already in that artist\'s or character\'s dataset are marked "downloaded". Give the ids to posts_download to save them. Ask for the next page while has_more is true. X answers bit by bit: read the rest with x_results.',
+    description: 'Posts by an artist or of a character on e621, e926, Inkbunny, Pawchive, Bluesky or X, one short entry each. Posts already in that artist\'s or character\'s dataset are marked "downloaded". Give the ids to posts_download to save them. Ask for the next page while has_more is true. X answers bit by bit: read the rest with x_results.',
     effect: 'read',
     input: object({
-      name: str('The artist or character. On X: an @handle, a profile link, or an artist linked with x_accounts'),
+      name: str('The artist or character. On X and Bluesky: a handle, a profile link, or an artist linked with x_accounts or bluesky_accounts'),
       site: oneOf(SITES, 'Where to search. e926 is e621\'s safe-only side', { default: 'e621' }),
       by: oneOf(TYPES, 'What the name is', { default: 'artist' }),
       page: int('Page, from 1 (X has only one)', { minimum: 1, default: 1 }),
       limit: int('Posts a page, on e621 and e926 only (others have a fixed size)', { minimum: 1, maximum: 320, default: 50 }),
       rating: oneOf(['s', 'q', 'e'], 'Only this rating: safe, questionable or explicit. Leave out for all'),
-      min_score: int('Least score. Inkbunny uses favourites and X uses likes'),
+      min_score: int('Least score. Inkbunny uses favourites; X and Bluesky use likes'),
       sort: oneOf(['id', 'score', 'favcount', 'random'], 'Newest first, best score, most favourites, or random', { default: 'id' }),
       tags: list(str('Tag'), 'Extra tags to require. e621 also takes its own syntax: -tag, score:>100, date:>2025-01-01')
     }, ['name']),
@@ -121,6 +121,7 @@ module.exports = [
         has_more: Boolean(pagination.hasMore),
         total: pagination.totalCount > entries.length ? pagination.totalCount : undefined, // else only this page's count
         creator: result.creator || undefined,
+        account: result.account || undefined,
         still_reading: result.indexing || undefined,
         progress: result.progress || undefined,
         posts: await listPosts(context, entries, { name, type: by })
@@ -326,6 +327,18 @@ module.exports = [
     async run({ artist, handle }, { call }) {
       if (handle) return { saved: (await call('x:set-link', artist, handle)).link };
       const { saved, found } = await call('x:find-accounts', e621Tag(artist));
+      return { saved, found };
+    }
+  },
+  {
+    name: 'bluesky_accounts',
+    title: 'An artist\'s Bluesky accounts',
+    description: 'The Bluesky account saved for an e621 artist and the ones their e621 page links to. With handle, saves that account, so search_posts on Bluesky finds it by the artist\'s name. Searching an unsaved name links it by itself when the e621 page links exactly one account.',
+    effect: 'write',
+    input: object({ artist: str('The e621 artist name'), handle: str('Bluesky account to save for them: name.bsky.social, a bsky.app link or a DID') }, ['artist']),
+    async run({ artist, handle }, { call }) {
+      if (handle) return { saved: (await call('bluesky:set-link', e621Tag(artist), handle)).link };
+      const { saved, found } = await call('bluesky:find-accounts', e621Tag(artist));
       return { saved, found };
     }
   },

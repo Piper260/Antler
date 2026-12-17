@@ -1,14 +1,14 @@
 # The sites
 
-| | e621 / e926 | Inkbunny | Pawchive | X |
-| --- | --- | --- | --- | --- |
-| Artist search | by tag | by user name | by creator name | by account |
-| Character search | by tag | by keyword | text in titles | text of posts |
-| Tags | rich, by category | free keywords | few | hashtags |
-| `rating` filter | yes | yes | no | roughly |
-| `min_score` means | score | favourites | nothing | likes |
-| Page size | `limit`, up to 320 | fixed | 50 posts, each image its own result | one page, growing |
-| Account | optional | optional | none | needed |
+| | e621 / e926 | Inkbunny | Pawchive | Bluesky | X |
+| --- | --- | --- | --- | --- | --- |
+| Artist search | by tag | by user name | by creator name | by account | by account |
+| Character search | by tag | by keyword | text in titles | text of posts | text of posts |
+| Tags | rich, by category | free keywords | few | hashtags | hashtags |
+| `rating` filter | yes | yes | no | roughly | roughly |
+| `min_score` means | score | favourites | nothing | likes | likes |
+| Page size | `limit`, up to 320 | fixed | 50 posts, each image its own result | about 100 posts, each image its own result | one page, growing |
+| Account | optional | optional | none | none | needed |
 
 Use e621 first for training data: its tags are checked by people and become good captions. The other sites fill gaps.
 
@@ -49,6 +49,14 @@ Without an account only General-rated work shows. Keywords are whatever the uplo
 An archive of artists' paid posts (Patreon, Fanbox and others), often with larger files than e621. Its names differ from e621's. Use `pawchive_creator` to look up and save which creator an artist is. Posts are rarely tagged: run `dataset_fix` with `missing-caption` or `empty-caption`, or check with `image_check_tags`, after downloading. Extra `tags` search titles and need 3 letters or more.
 
 Its main use is `pawchive_find_larger`; see `downloading`.
+
+## Bluesky
+
+No account needed. `name` is a handle (`name.bsky.social`, or the artist's own domain), a `bsky.app/profile/...` link, or an e621 artist name: Antler then uses the Bluesky account their e621 page links to, and saves it. When the page links more than one, pick with `bluesky_accounts`. `find_names` with `site: "bluesky"` completes handles. The result's `account` says which account a name led to.
+
+An artist search lists the account's own posts with pictures or video, newest first; reposts are left out. With `tags` it becomes a text search of that account's posts instead. A character search is a text search of all of Bluesky, so expect unrelated posts: check them before downloading. Without an account Bluesky gives text searches one page only: the newest 100 posts (`sort: "score"` gives the top 100 instead), of which only those with pictures are listed.
+
+Files are the originals the artist uploaded, not the smaller copies Bluesky's site shows. Ratings come from the labels the artist or Bluesky's moderators set: `e` porn, `q` sexual or nudity, and a post with no label is unrated, not safe, so `rating: "s"` finds the unlabelled ones. As on X, posts have hashtags at most, so captions need `dataset_fix` or `image_check_tags` afterwards.
 
 ## X
 

@@ -40,7 +40,7 @@ class ArtistSearchTool extends BaseTool {
     
     // Search mode state
     this.searchMode = 'artist'; // 'artist' or 'character'
-    // Site searched: 'e621', 'e926', 'inkbunny' or 'pawchive'
+    // Site searched: an id from utils/sites.js
     this.source = 'e621';
     try { this.source = localStorage.getItem('antler-search-source') || 'e621'; } catch (_) { /* default */ }
     this.recentCharacters = new Set();
@@ -175,7 +175,7 @@ class ArtistSearchTool extends BaseTool {
 
       // Pawchive upgrades
       'find-upgrades-btn', 'upgrade-divider', 'upgrade-bar', 'upgrade-bar-text', 'review-upgrades-btn',
-      'select-upgrades-btn', 'select-missing-btn', 'change-creator-btn', 'find-on-x-btn',
+      'select-upgrades-btn', 'select-missing-btn', 'change-creator-btn', 'find-on-x-btn', 'find-on-bluesky-btn',
       'x-index-bar', 'x-index-text', 'x-index-stop-btn', 'x-index-track', 'x-index-fill',
 
       // Category (subfolder) assignment
@@ -307,6 +307,7 @@ class ArtistSearchTool extends BaseTool {
 
     this.on(this.elements.find_upgrades_btn, 'click', () => this.findUpgrades());
     this.on(this.elements.find_on_x_btn, 'click', () => this.findOnX());
+    this.on(this.elements.find_on_bluesky_btn, 'click', () => this.findOnBluesky());
     this.on(this.elements.x_index_stop_btn, 'click', () => window.electronAPI.x.stopIndex());
     this.on(this.elements.review_upgrades_btn, 'click', () => this.openReview());
     this.on(this.elements.select_upgrades_btn, 'click', () => this.selectUpgradedPosts());
@@ -616,10 +617,10 @@ async searchArtist() {
       result.posts = this.prepareResults(result.posts);
       this.currentPosts = result.posts;
       this.currentPagination = result.pagination; // Save pagination data
-      if (this.source === 'inkbunny' || this.source === 'x') this.totalPostCount = result.pagination.totalCount || 0;
+      if (this.site().ownTotals) this.totalPostCount = result.pagination.totalCount || 0;
       this.hasMore = result.pagination.hasMore;
       
-      if (this.source === 'x' && result.indexing && !result.posts.length) {
+      if (this.site().streams && result.indexing && !result.posts.length) {
         // Nothing yet, but X is still indexing: show the empty grid with its
         // progress bar instead of "No posts found".
         this.showXWaiting();
@@ -627,8 +628,10 @@ async searchArtist() {
         this.displayPosts(result.posts, false); // false = replace existing posts
       }
       // X keeps indexing and sends the rest as it finds them.
-      if (this.source === 'x' && result.key) this.watchXIndex(result);
-      this.updateStatus(`Found ${result.posts.length} posts ${this.searchMode === 'artist' ? 'by' : 'featuring'} ${artistName}`);
+      if (this.site().streams && result.key) this.watchXIndex(result);
+      // Bluesky says which account a plain name led to (saved, or from e621).
+      const via = result.account && result.account.via !== 'typed' ? ` (@${result.account.handle}${result.account.via === 'e621' ? ', linked on e621' : ''})` : '';
+      this.updateStatus(`Found ${result.posts.length} posts ${this.searchMode === 'artist' ? 'by' : 'featuring'} ${artistName}${via}`);
       
       console.log(`✅ Found ${result.posts.length} posts ${this.searchMode === 'artist' ? 'by' : 'featuring'} ${artistName}`);
       
@@ -668,40 +671,38 @@ pageLimit() {
   return this.searchFilters.sortBy === 'training' ? 320 : this.postsPerPage;
 }
 
+/** The site searched, from utils/sites.js. */
+site() {
+  return window.AntlerSites.get(this.source);
+}
+
 /**
- * Run an artist/character search on the chosen site. Inkbunny pages are
- * always 100 posts (its maximum), whatever the limit asks.
+ * Run an artist/character search on the chosen site. Some sites have a page
+ * size of their own (Inkbunny 100, Bluesky up to 100), whatever the limit asks.
  */
 searchSource(name, options) {
-  const character = this.searchMode !== 'artist';
-  if (this.source === 'pawchive' || this.source === 'inkbunny' || this.source === 'x') {
-    const api = window.electronAPI[this.source];
-    return character ? api.searchByCharacter(name, options) : api.searchByArtist(name, options);
-  }
-  const siteOptions = { ...options, site: this.source };
-  return character
-    ? window.electronAPI.e621.searchByCharacter(name, siteOptions)
-    : window.electronAPI.e621.searchByArtist(name, siteOptions);
+  const site = this.site();
+  const api = window.electronAPI[site.api];
+  const siteOptions = site.site ? { ...options, site: site.site } : options;
+  return this.searchMode !== 'artist' ? api.searchByCharacter(name, siteOptions) : api.searchByArtist(name, siteOptions);
 }
 
 /**
  * Switch the site searched; clears the results like switching mode does.
  */
 setSource(source) {
-  this.source = ['e621', 'e926', 'inkbunny', 'pawchive', 'x'].includes(source) ? source : 'e621';
+  this.source = window.AntlerSites.has(source) ? source : 'e621';
+  const site = this.site();
   if (this.elements.tag_filter_input) {
-    this.elements.tag_filter_input.placeholder = this.source === 'pawchive' ? 'Refine by tags or title' : 'Refine by tags';
-    this.elements.tag_filter_input.title = this.source === 'pawchive'
-      ? 'Words to look for in post titles and text (Pawchive posts are rarely tagged)'
-      : '';
+    this.elements.tag_filter_input.placeholder = site.refine?.placeholder || 'Refine by tags';
+    this.elements.tag_filter_input.title = site.refine?.title || '';
   }
   try { localStorage.setItem('antler-search-source', this.source); } catch (_) { /* not remembered */ }
   this.suggestionCache?.clear();
   this.resetXIndex?.();
   this.setSearchMode(this.searchMode);
   this.updateUpgradeButton?.();
-  const names = { e621: 'e621', e926: 'e926', inkbunny: 'Inkbunny', pawchive: 'Pawchive', x: 'X' };
-  this.updateStatus(`Ready - searching ${names[this.source]}`);
+  this.updateStatus(`Ready - searching ${site.name}`);
 }
 
 /**
@@ -718,9 +719,9 @@ prepareResults(posts) {
  * Fetch total post count for artist/character
  */
 async fetchTotalCount(name) {
-  // Inkbunny and X report their own totals and Pawchive gives none;
-  // e621's tag counts don't apply to them.
-  if (this.source === 'inkbunny' || this.source === 'pawchive' || this.source === 'x') return;
+  // Only e621 and e926 totals come from tag counts; other sites report
+  // their own with the search, or give none.
+  if (!this.site().tagTotals) return;
   try {
     const category = this.searchMode === 'artist' ? 'artist' : 'character';
     // Fetch suggestions to find the exact tag count

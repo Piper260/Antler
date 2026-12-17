@@ -15,6 +15,7 @@
  */
 const sharp = require('sharp');
 const { userAgent } = require('../utils/userAgent');
+const { imageHostOf } = require('../../renderer/js/utils/sites');
 
 const HEAD_BYTES = 64 * 1024;
 const HEAD_BYTES_RETRY = 1024 * 1024; // JPEGs with big EXIF/ICC blocks put the size further in
@@ -28,15 +29,11 @@ const AGREE = 3;           // "same" answers needed before the cut-off moves out
 const ASPECT_TOLERANCE = 0.03;
 const BIGGER = 1.05;       // pixel ratio that counts as an upgrade
 
-/** e621's image host refuses requests without an e621 Referer. */
+/** Some image hosts refuse requests without their own site as Referer (utils/sites.js). */
 function headersFor(url) {
   const headers = { 'User-Agent': userAgent() };
-  try {
-    const host = new URL(url).hostname;
-    if (/(^|\.)e621\.net$|(^|\.)e926\.net$/.test(host)) headers.Referer = 'https://e621.net/';
-    else if (/(^|\.)pawchive\.pw$/.test(host)) headers.Referer = 'https://pawchive.pw/';
-    else if (/\.ib\.metapix\.net$/.test(host)) headers.Referer = 'https://inkbunny.net/';
-  } catch (_) { /* invalid URL: fetch will say so */ }
+  const referer = imageHostOf(url)?.referer;
+  if (referer) headers.Referer = referer;
   return headers;
 }
 

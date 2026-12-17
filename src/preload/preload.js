@@ -113,6 +113,14 @@ const electronAPI = {
     testLogin: (username, password) => safeInvoke('inkbunny:test-login', username, password)
   },
 
+  bluesky: {
+    searchByArtist: (artistName, options) => safeInvoke('bluesky:search-by-artist', artistName, options),
+    searchByCharacter: (characterName, options) => safeInvoke('bluesky:search-by-character', characterName, options),
+    getArtistSuggestions: (query, limit) => safeInvoke('bluesky:artist-suggestions', query, limit),
+    findAccounts: (artist) => safeInvoke('bluesky:find-accounts', artist),
+    setLink: (artist, handle) => safeInvoke('bluesky:set-link', artist, handle)
+  },
+
   pawchive: {
     searchByArtist: (artistName, options) => safeInvoke('pawchive:search-by-artist', artistName, options),
     searchByCharacter: (characterName, options) => safeInvoke('pawchive:search-by-character', characterName, options),

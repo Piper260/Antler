@@ -10,6 +10,7 @@ const ALLOWED = new Set([
   'e621:fetch-post', 'e621:search-posts', 'e621:popular-posts', 'e621:search-by-artist', 'e621:search-by-character',
   'e621:artist-suggestions', 'e621:tag-suggestions', 'e621:search-tags', 'e621:popular-artists', 'e621:credentials-status',
   'inkbunny:search-by-artist', 'inkbunny:search-by-character', 'inkbunny:artist-suggestions',
+  'bluesky:search-by-artist', 'bluesky:search-by-character', 'bluesky:artist-suggestions', 'bluesky:find-accounts', 'bluesky:set-link',
   'pawchive:search-by-artist', 'pawchive:search-by-character', 'pawchive:artist-suggestions', 'pawchive:find-creators',
   'pawchive:get-link', 'pawchive:set-link', 'pawchive:find-upgrades', 'pawchive:record-decision',
   'x:search-by-artist', 'x:search-by-character', 'x:status', 'x:find-accounts', 'x:set-link', 'x:stop-index',

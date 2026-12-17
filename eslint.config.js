@@ -71,7 +71,8 @@ module.exports = [
                 AppModels: "readonly",
                 AppUpdates: "readonly",
                 AppLibraries: "readonly",
-                AppAiAccess: "readonly"
+                AppAiAccess: "readonly",
+                AntlerSites: "readonly"
             }
         },
         rules: {

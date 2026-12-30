@@ -14,6 +14,7 @@ const ALLOWED = new Set([
   'pawchive:search-by-artist', 'pawchive:search-by-character', 'pawchive:artist-suggestions', 'pawchive:find-creators',
   'pawchive:get-link', 'pawchive:set-link', 'pawchive:find-upgrades', 'pawchive:record-decision',
   'x:search-by-artist', 'x:search-by-character', 'x:status', 'x:find-accounts', 'x:set-link', 'x:stop-index',
+  'artists:describe',
   'utils:download-image', 'utils:save-to-downloads', 'utils:check-posts-exist', 'utils:get-category-subfolders',
   'utils:scan-video-folder', 'utils:resize-save-image', 'utils:show-in-folder',
   'tag-editor:get-artist-tag-data', 'tag-editor:batch-save-tag-data', 'tag-editor:analyze-tags', 'tag-editor:export-tag-data',

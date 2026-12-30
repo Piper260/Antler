@@ -28,6 +28,18 @@ const MAX_SURE = 8;        // review answers never push the automatic cut-off pa
 const AGREE = 3;           // "same" answers needed before the cut-off moves out to them
 const ASPECT_TOLERANCE = 0.03;
 const BIGGER = 1.05;       // pixel ratio that counts as an upgrade
+// Limits for compareLooks(), measured on 1300 images of two artists (e621,
+// Pawchive, Bluesky). Copies are 0.945 alike or more, with the colours off by
+// 10 of 255 at most; other pictures are under 0.8. Versions with other
+// colours or added text are as alike as copies are, but off by more, all over
+// (shift) or in one place (spot). Smaller edits can't be told from copies here;
+// only what they were posted with tells them apart.
+const ALIKE = 0.93;
+const MAYBE_ALIKE = 0.85;
+const SURE_SHIFT = 11;
+const SURE_SPOT = 42;
+const MAYBE_SHIFT = 20;
+const LOOK_SIZE = 16;
 
 /** Some image hosts refuse requests without their own site as Referer (utils/sites.js). */
 function headersFor(url) {
@@ -89,6 +101,65 @@ async function dhash(buffer) {
   return bits.toString(16).padStart(16, '0');
 }
 
+/**
+ * A 16x16 version of an image, as base64, for compareLooks(). It tells copies
+ * from other pictures far better than the 64-bit fingerprint, whose bits flip
+ * on flat areas when a site recompresses the image.
+ */
+async function look(buffer) {
+  const pixels = await sharp(buffer, { failOn: 'none', animated: false })
+    .flatten({ background: '#ffffff' })
+    .toColourspace('srgb')
+    .resize(LOOK_SIZE, LOOK_SIZE, { fit: 'fill' })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  return pixels.toString('base64');
+}
+
+/** A look() ready to compare: its colours, and its greys with the mean taken out and length 1. Null when flat. */
+function readLook(text) {
+  if (!text) return null;
+  const colour = Buffer.from(text, 'base64');
+  const grey = new Float32Array(LOOK_SIZE * LOOK_SIZE);
+  if (colour.length !== grey.length * 3) return null;
+  let mean = 0;
+  for (let i = 0; i < grey.length; i++) {
+    grey[i] = 0.299 * colour[i * 3] + 0.587 * colour[i * 3 + 1] + 0.114 * colour[i * 3 + 2];
+    mean += grey[i] / grey.length;
+  }
+  let length = 0;
+  for (let i = 0; i < grey.length; i++) {
+    grey[i] -= mean;
+    length += grey[i] * grey[i];
+  }
+  length = Math.sqrt(length);
+  if (length < 1) return null;
+  for (let i = 0; i < grey.length; i++) grey[i] /= length;
+  return { colour, grey };
+}
+
+/**
+ * Two readLook()s: { alike, verdict }. `alike` is 1 for identical, about 0
+ * for unrelated. `verdict` is 'same', 'maybe' (a person should look), or null.
+ */
+function compareLooks(a, b) {
+  if (!a || !b) return { alike: 0, verdict: null };
+  let alike = 0;
+  for (let i = 0; i < a.grey.length; i++) alike += a.grey[i] * b.grey[i];
+  if (alike < MAYBE_ALIKE) return { alike, verdict: null };
+  let shift = 0;
+  const spots = [];
+  for (let i = 0; i < a.colour.length; i += 3) {
+    const off = (Math.abs(a.colour[i] - b.colour[i]) + Math.abs(a.colour[i + 1] - b.colour[i + 1]) + Math.abs(a.colour[i + 2] - b.colour[i + 2])) / 3;
+    shift += off / a.grey.length;
+    spots.push(off);
+  }
+  if (shift > MAYBE_SHIFT) return { alike, verdict: null };
+  const spot = spots.sort((x, y) => y - x)[4];
+  return { alike, verdict: alike >= ALIKE && shift <= SURE_SHIFT && spot <= SURE_SPOT ? 'same' : 'maybe' };
+}
+
 /** Differing bits between two hashes from dhash(). */
 function hamming(a, b) {
   let x = BigInt(`0x${a}`) ^ BigInt(`0x${b}`);
@@ -104,6 +175,13 @@ function hamming(a, b) {
 async function fingerprintUrl(url) {
   const { buffer } = await fetchBytes(url, MAX_THUMB_BYTES);
   return dhash(buffer);
+}
+
+/** Fingerprint, look and shape of the image at a URL (a thumbnail or preview). */
+async function pictureUrl(url) {
+  const { buffer } = await fetchBytes(url, MAX_THUMB_BYTES);
+  const [hash, small, meta] = await Promise.all([dhash(buffer), look(buffer), sharp(buffer, { failOn: 'none' }).metadata()]);
+  return { hash, look: small, shape: meta.width && meta.height ? meta.width / meta.height : 0 };
 }
 
 /** { width, height, format, fileSize } from the start of the file at `url`. */
@@ -171,6 +249,6 @@ function classify({ distance, original, candidate, answer = null }, cutoff = DEF
 }
 
 module.exports = {
-  dhash, hamming, fingerprintUrl, imageSize, aspectOff, sureCutoff, classify, headersFor,
+  dhash, hamming, look, readLook, compareLooks, fingerprintUrl, pictureUrl, imageSize, aspectOff, sureCutoff, classify, headersFor,
   LOOSE, DEFAULT_SURE, MAX_SURE, AGREE, ASPECT_TOLERANCE, BIGGER
 };

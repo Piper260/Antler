@@ -10,16 +10,204 @@
 }
 
 .artist-search-tool .results-section {
+  margin-top: 12px;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
 
-.search-controls-row {
+/* The search field and its Artist/Character switch share one row. */
+.artist-search-tool .input-with-button {
+  align-items: center;
+  gap: 16px;
+}
+
+.artist-search-tool .search-input-wrapper {
+  flex: 1;
+}
+
+/* The artist and where their work goes, then a tab per site. */
+.artist-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 16px;
+}
+
+.artist-header h3 {
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+
+.artist-folder-text {
+  color: var(--text-secondary);
+}
+
+.artist-open-folder {
+  margin-left: auto;
+}
+
+.site-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 20px;
+  margin-top: 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.site-tab {
+  flex-shrink: 0;
+  padding: 6px 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.site-tab:hover {
+  color: var(--text-primary);
+}
+
+.site-tab.active {
+  border-bottom-color: var(--accent-primary);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.site-tab:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.site-tab-detail {
+  color: var(--text-tertiary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-tab-detail:not(:empty) {
+  margin-left: 6px;
+}
+
+/* Which e621 artist is this account? */
+.artist-question {
+  flex-shrink: 0;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-md);
+}
+
+.artist-question-title {
+  font-weight: 600;
+}
+
+.artist-question-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 8px;
+}
+
+.artist-question-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 200px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.artist-question-row .btn + .artist-question-field {
+  margin-left: 12px;
+}
+
+.artist-question-side {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.artist-question-error:not(:empty) {
+  margin-top: 8px;
+  color: var(--error);
+}
+
+/* Their work in another folder: one line under the tabs */
+.folder-offer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 6px 8px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+}
+
+.folder-offer strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.folder-offer .btn-secondary {
+  margin-left: 4px;
+}
+
+.upgrade-modal-body h4 {
+  margin: 20px 0 2px;
+}
+
+.merge-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px 24px;
+  margin-top: 10px;
+}
+
+.merge-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.merge-pair figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.merge-pair img,
+.merge-no-thumb {
+  display: block;
+  width: 100%;
+  height: 110px;
+  object-fit: contain;
+  background: var(--bg-primary);
+}
+
+.merge-pair figcaption {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+/* Which account is this artist's? Shown in place of results. */
+.account-panel {
+  max-width: 480px;
+}
+
+.account-panel .upgrade-creator-list {
+  margin: 10px 0;
+}
+
+.account-panel .upgrade-creator-search {
+  margin-bottom: 0;
 }
 
 /* Tag autocomplete */
@@ -67,21 +255,6 @@
   border-bottom: 1px solid var(--border-primary);
 }
 
-.posts-info {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.posts-info h3 {
-  font-size: var(--text-md);
-}
-
-.posts-count {
-  font-size: var(--text-sm);
-  color: var(--text-tertiary);
-}
-
 .posts-toolbar {
   display: flex;
   align-items: center;
@@ -116,7 +289,6 @@
 .posts-filter-tag-wrap {
   position: relative;
   display: flex;
-  flex: 1;
   align-items: center;
   min-width: 140px;
 }
@@ -133,12 +305,156 @@
   height: 22px;
 }
 
-.toolbar-divider {
-  flex-shrink: 0;
-  width: 1px;
-  height: 16px;
-  margin: 0 4px;
-  background: var(--border-primary);
+/* Which posts are shown, by how they stand against the folder. */
+.label-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: -8px;
+}
+
+.label-filter {
+  height: var(--control-h-sm);
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.label-filter:hover {
+  color: var(--text-primary);
+}
+
+.label-filter.active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.label-filter:focus-visible,
+.toolbar-menu-item:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.label-filter-count {
+  margin-left: 5px;
+  color: var(--text-tertiary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparing-text {
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar-actions,
+.download-bar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.toolbar-menu-wrap {
+  position: relative;
+}
+
+/* A small arrow: these buttons open a menu */
+.toolbar-menu-wrap > .btn::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: -3px 1px 0 7px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+
+.toolbar-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 100;
+  width: 250px;
+  padding: 4px 0;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-sm);
+}
+
+.toolbar-menu-item {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 12px;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolbar-menu-item:hover {
+  background: var(--accent-primary-muted);
+}
+
+.toolbar-menu-item span {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 12px 6px;
+  border-top: 1px solid var(--border-primary);
+}
+
+.toolbar-menu-row label {
+  margin-right: auto;
+}
+
+.toolbar-menu-form:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+}
+
+.toolbar-menu-form label {
+  color: var(--text-secondary);
+}
+
+.toolbar-menu-form > .posts-filter-control,
+.toolbar-menu-form > .posts-filter-tag-wrap {
+  margin-bottom: 8px;
+}
+
+.toolbar-menu-item[hidden],
+.label-filter[hidden] {
+  display: none;
+}
+
+.post-thumbnail.filtered-out {
+  display: none;
+}
+
+.no-label-posts {
+  padding: 8px 0;
+  color: var(--text-tertiary);
 }
 
 .posts-container {
@@ -350,7 +666,7 @@
   cursor: pointer;
 }
 
-/* Pawchive match on a card (top-left); click to compare */
+/* On a card (top-left): its copies, or its match in the folder; click to compare */
 .post-upgrade-badge {
   position: absolute;
   top: 6px;
@@ -375,8 +691,7 @@
 }
 
 .post-upgrade-badge.status-missing {
-  background: var(--success);
-  cursor: default;
+  background: rgba(0, 0, 0, 0.75);
 }
 
 .post-upgrade-badge.status-same,
@@ -384,7 +699,7 @@
   color: #c8c8c8;
 }
 
-/* Upgrade summary, under the download bar */
+/* A line under the toolbar: the sites read, or X being read */
 .posts-upgrade-bar {
   display: flex;
   align-items: center;
@@ -400,6 +715,66 @@
   font-size: var(--text-sm);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* What each site gave; a click opens its tab */
+.site-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-right: auto;
+}
+
+.site-count {
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.site-count span {
+  color: var(--text-primary);
+}
+
+.site-count:hover {
+  text-decoration: underline;
+}
+
+/* Every copy of one picture, side by side */
+.copies-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.copies-list figure {
+  margin: 0;
+  max-width: 480px;
+}
+
+.copies-list img {
+  width: 100%;
+  height: min(420px, 50vh);
+  object-fit: contain;
+  background: var(--bg-primary);
+}
+
+.copies-list figcaption {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.copies-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 /* X indexing: the bar spans the row under its text */
@@ -589,15 +964,11 @@
   color: var(--text-primary);
 }
 
-.posts-filter-score {
-  width: 86px;
-}
-
 .posts-filter-top {
   width: 64px;
 }
 
-/* Download bar: selection count and what to do with it, under the toolbar. */
+/* Download bar, under the results so that selecting doesn't move them. */
 .posts-download-bar {
   display: flex;
   align-items: center;
@@ -609,7 +980,6 @@
 }
 
 .posts-selected-text {
-  margin-right: auto;
   font-size: var(--text-sm);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;

@@ -32,9 +32,6 @@ async refreshAvailableCategories() {
 updateCategoryToolbarUI() {
   const hasCategories = this.availableCategories.length > 0;
 
-  if (this.elements.category_toolbar_divider) {
-    this.elements.category_toolbar_divider.style.display = hasCategories ? 'block' : 'none';
-  }
   if (this.elements.apply_category_btn) {
     this.elements.apply_category_btn.style.display = hasCategories ? 'inline-flex' : 'none';
   }

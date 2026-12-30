@@ -1,10 +1,12 @@
-const { ipcMain, shell, net } = require('electron');
+const { ipcMain, shell, net, app } = require('electron');
+const PictureMatch = require('../services/pictureMatch');
 const { withRetries } = require('../utils/retry');
 const fs = require('fs').promises;
 const path = require('path');
 const { IMAGE_EXTENSIONS, MEDIA_EXTENSIONS, TEXT_EXTENSIONS, requireFile, requireLocalPath, requireName, requireFileName, requireWebUrl } = require('../utils/pathGuard');
 const { writeFileSafe } = require('../utils/safeWrite');
 const { datasetPath } = require('../utils/datasetLibraries');
+const { parseDatasetFolderName } = require('../utils/datasetFolders');
 
 // Supported image extensions for dataset folder scanning / raw byte reads
 // (Image Resizer + Image Upscaler "choose dataset folder" feature).
@@ -51,6 +53,11 @@ class UtilsIPC {
   getStorageRoot() {
     const { libraries, defaultId } = this.getLibraries();
     return (libraries.find((lib) => lib.id === defaultId) || libraries[0]).path;
+  }
+
+  pictureMatch() {
+    if (!this.matcher) this.matcher = new PictureMatch({ storePath: path.join(app.getPath('userData'), 'picture-match.json') });
+    return this.matcher;
   }
 
   /**
@@ -124,6 +131,19 @@ class UtilsIPC {
    * e621 JPG) moves the old copy, and its name only, into bak/ beside it, so
    * the dataset doesn't hold the picture twice.
    */
+  /** Moves a file about to be overwritten to bak/ beside it. */
+  async backupExisting(filePath) {
+    try {
+      await fs.access(filePath);
+    } catch (_) {
+      return;
+    }
+    const bakDir = path.join(path.dirname(filePath), 'bak');
+    await fs.mkdir(bakDir, { recursive: true });
+    await fs.copyFile(filePath, path.join(bakDir, path.basename(filePath)));
+    console.log(`🗂️ Kept the replaced ${path.basename(filePath)} in bak/`);
+  }
+
   async retireReplacedImages(filePath, replaces) {
     if (!Array.isArray(replaces) || replaces.length === 0) return;
     const dir = path.dirname(filePath);
@@ -226,6 +246,9 @@ class UtilsIPC {
         const buffer = await withRetries(() => this.fetchFile(requireWebUrl(url)), {
           onRetry: (error, n) => console.warn(`⚠️ Download failed (${error.message}); trying again (${n + 1}/3): ${url}`)
         });
+        // Replacing a smaller copy of the same picture under its own name:
+        // the old file goes to bak/ first.
+        if (data.backupExisting) await this.backupExisting(filePath);
         await writeFileSafe(filePath, buffer);
         await this.retireReplacedImages(filePath, data.replaces);
 
@@ -568,11 +591,38 @@ class UtilsIPC {
       }
     });
 
+    // The same pictures as posts in a dataset under other names (another
+    // site's copy), and whether a post is the larger copy (pictureMatch.js).
+    ipcMain.handle('utils:match-posts', async (event, { posts, folderName, downloadType, token }) => {
+      try {
+        const folderPath = this.getDownloadPath(folderName, downloadType);
+        const files = (await this._findImagesRecursive(folderPath)).map(img => img.filePath);
+        if (!files.length) return { success: true, results: [], files: 0 };
+        let last = 0;
+        const onProgress = (p) => {
+          if (Date.now() - last < 250 && p.done < p.total) return;
+          last = Date.now();
+          if (!event.sender.isDestroyed()) event.sender.send('utils:match-progress', { ...p, token });
+        };
+        const results = await this.pictureMatch().matchPosts(Array.isArray(posts) ? posts : [], files, folderPath, { onProgress });
+        return { success: true, results, files: files.length };
+      } catch (error) {
+        console.error('❌ Picture match failed:', error);
+        return { success: false, results: [], message: error.message };
+      }
+    });
+    ipcMain.handle('utils:match-decision', (event, postId, file, answer, distance) => {
+      if (!['same', 'variant', 'different', 'clear'].includes(answer)) return { success: false, message: 'Unknown answer' };
+      this.pictureMatch().recordDecision(String(postId), String(file), answer, distance);
+      return { success: true };
+    });
+
     // Check which posts already exist in the dataset directory
     ipcMain.handle('utils:check-posts-exist', async (event, { postIds, folderName, downloadType }) => {
       try {
         const folderPath = this.getDownloadPath(folderName, downloadType);
         const existingIds = [];
+        const sizes = {}; // id -> bytes
         const unresolved = [];
 
         // Fast path: most artists are flat, so check the top level directly
@@ -581,8 +631,9 @@ class UtilsIPC {
           postIds.map(async ({ id, ext }) => {
             const filePath = path.join(folderPath, `${id}.${ext}`);
             try {
-              await fs.access(filePath);
+              const stat = await fs.stat(filePath);
               existingIds.push(id);
+              sizes[id] = stat.size;
             } catch {
               unresolved.push(id); // not at the top level - might be in a subfolder
             }
@@ -596,17 +647,33 @@ class UtilsIPC {
         // scanning once per id.
         if (unresolved.length > 0) {
           const images = await this._findImagesRecursive(folderPath);
-          const foundIds = new Set(images.map(img => path.basename(img.name, path.extname(img.name))));
+          const found = new Map(images.map(img => [path.basename(img.name, path.extname(img.name)), img.filePath]));
           for (const id of unresolved) {
-            if (foundIds.has(String(id))) existingIds.push(id);
+            const filePath = found.get(String(id));
+            if (!filePath) continue;
+            existingIds.push(id);
+            sizes[id] = (await fs.stat(filePath).catch(() => null))?.size || 0;
           }
         }
 
-        return { success: true, existingIds };
+        return { success: true, existingIds, sizes };
       } catch (error) {
         console.error('❌ Error checking posts exist:', error);
         return { success: false, existingIds: [], message: error.message };
       }
+    });
+
+    // The names of the artist datasets in every library, to pick a folder from.
+    ipcMain.handle('utils:artist-folders', async () => {
+      const names = new Set();
+      for (const library of this.getLibraries().libraries) {
+        const entries = await fs.readdir(library.path, { withFileTypes: true }).catch(() => []);
+        for (const entry of entries) {
+          const { type, name } = parseDatasetFolderName(entry.name);
+          if (entry.isDirectory() && type === 'artist') names.add(name);
+        }
+      }
+      return [...names].sort((a, b) => a.localeCompare(b));
     });
 
     // List the immediate subfolders of an artist/character's download folder.

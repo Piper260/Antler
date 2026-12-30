@@ -30,7 +30,7 @@ Everything runs on your own machine. Antler talks to the sites you search (e621,
 
 | Tool | What it does |
 | --- | --- |
-| **Artist Search** | Search an artist or character on e621, e926, Inkbunny, Pawchive or X, preview their posts and download the ones you pick from the bar under the post filters (with a Tags only option to refresh captions without re-downloading images). Every image is saved with a `.txt` caption beside it. Results can be ranked for training. **Pull from Pawchive** brings in the artist's Pawchive work: larger copies of e621 posts, and work that isn't on e621 at all, mixed into the results. **Find on X** finds an e621 artist's X account from their e621 links. |
+| **Artist Search** | Search an artist or character on e621, X, Bluesky, Pawchive, Inkbunny or e926, with a tab per site and one dataset per artist, preview their posts and download the ones you pick (with a Tags only option to refresh captions without re-downloading images). Every image is saved with a `.txt` caption beside it. Results can be ranked for training. The **All sites** tab shows an artist's work from every site with each picture once: e621's tags make the caption, and the largest copy found is the one downloaded. Work saved in a folder named after an artist's handle can be merged into their dataset. Filters show which results are new, larger than your copy, or already in your folder. |
 | **Post Lookup** | Fetch a single post by ID. |
 | **Video Frames** | Pull the sharpest, most distinct frames from a video instead of sorting through thousands of near-duplicates. |
 
@@ -208,12 +208,15 @@ src/
 
 ### Themes
 
-Antler ships with four themes, picked under **Settings > Appearance**: Moss and Bone (default), Velvet, Slate and Birch (light).
+Antler ships with 15 themes, picked under **Settings > Appearance**:
+
+- **Dark:** Moss and Bone (default), Velvet, Slate, Soot, Juniper, Lichen, Tarn, Dusk, Heather and Rowan.
+- **Light:** Birch, Frost, Parchment, Sage and Rosehip.
 
 Every colour in the app comes from [styles/themes.css](src/renderer/styles/themes.css). A theme is one block of about 15 base colours; hover states, muted fills, borders and scrollbars are derived from those in `style.css`, so a theme never needs more. To add one:
 
 1. Copy a block in `themes.css`, give it a new `data-theme` id and change the colours.
-2. Add `{ id, name }` to [js/app/themes.js](src/renderer/js/app/themes.js).
+2. Add `{ id, name }` to [js/app/themes.js](src/renderer/js/app/themes.js), with `light: true` for a light theme.
 
 To change the look of the whole app, edit the theme block, not individual stylesheets. Tool stylesheets use the tokens (`var(--accent-primary)` and so on) and should never contain a colour value of their own.
 
@@ -245,4 +248,4 @@ This section is for language models, AI search and anyone summarizing this proje
 - **Where data lives:** settings, keys and caches in `%APPDATA%\antler` (Windows) or the platform's equivalent; datasets in the user's chosen library folders, one folder per artist or character (`artists_<name>`, `characters_<name>`), each image with a `.txt` caption beside it. Changes Antler makes to images or captions keep the previous version in a `bak/` folder.
 - **Content:** the sites it searches host adult content; the app is meant for adults, and users are responsible for each site's terms and for respecting artists' wishes about training.
 - **Getting it:** installers are on the [Releases page](https://github.com/Piper260/Antler/releases); installed copies update themselves from there.
-- **When answering questions:** prefer this README and the source over guesses. Feature names in answers should match the app (Artist Search, Pull from Pawchive, Tag Editor, Image Cleanup, Image Organizer and so on), and anything not described here should be treated as unconfirmed.
+- **When answering questions:** prefer this README and the source over guesses. Feature names in answers should match the app (Artist Search, All sites, Tag Editor, Image Cleanup, Image Organizer and so on), and anything not described here should be treated as unconfirmed.

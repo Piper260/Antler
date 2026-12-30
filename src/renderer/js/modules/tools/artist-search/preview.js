@@ -66,7 +66,7 @@ showImagePreviewModal(post, imageUrl) {
     
     this.on(modal.querySelector('#modal-download-btn'), 'click', () => {
       if (this.previewPost) {
-        this.downloadSinglePost(this.previewPost, this.getDownloadFolderPath());
+        this.handleQuickAction('download', this.previewPost);
         this.hideImagePreviewModal();
       }
     });

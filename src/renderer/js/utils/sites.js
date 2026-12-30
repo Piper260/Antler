@@ -14,7 +14,6 @@
  *   tagTotals      the total comes from e621's tag counts, not the search
  *   ownTotals      the search reports its own total (pagination.totalCount)
  *   streams        results keep arriving after the first answer (X)
- *   upgrades       Pawchive upgrades and "Find on X" are offered
  *   refine         placeholder and tooltip of the "Refine by tags" box
  *   imageHosts     where its pictures come from, and the Referer they want
  *   note           one line for the site menu's tooltip
@@ -29,7 +28,6 @@
       site: 'e621',
       suggests: { artist: true, character: true },
       tagTotals: true,
-      upgrades: true,
       imageHosts: [{ host: /(^|\.)e621\.net$/, csp: 'https://static1.e621.net', referer: 'https://e621.net/' }],
       note: ''
     },
@@ -41,7 +39,6 @@
       site: 'e926',
       suggests: { artist: true, character: true },
       tagTotals: true,
-      upgrades: true,
       imageHosts: [{ host: /(^|\.)e926\.net$/, csp: 'https://static1.e926.net', referer: 'https://e621.net/' }],
       note: 'e926 is e621\'s safe-only mirror.'
     },
@@ -89,7 +86,20 @@
     }
   ];
 
-  const BY_ID = new Map(SITES.map(site => [site.id, site]));
+  // The window's tab with every site's work, each picture once. Not a site to
+  // search, so not in SITES.
+  const ALL = {
+    id: 'all',
+    name: 'All sites',
+    label: 'All sites',
+    api: 'allSites',
+    suggests: { artist: true, character: false },
+    refine: { placeholder: 'Refine by tags or words', title: 'Tags on e621, tags and words in the text elsewhere' },
+    imageHosts: [],
+    note: 'Their work on every site, each picture once, with the largest copy to download'
+  };
+
+  const BY_ID = new Map([...SITES, ALL].map(site => [site.id, site]));
 
   /** A site by id; unknown ids get e621. */
   const get = (id) => BY_ID.get(id) || BY_ID.get('e621');

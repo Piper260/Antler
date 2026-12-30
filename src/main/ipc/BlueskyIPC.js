@@ -36,7 +36,8 @@ class BlueskyIPC {
     ipcMain.handle('bluesky:find-accounts', async (event, artist) => {
       const saved = this.bluesky.getLink(artist);
       try {
-        return { success: true, saved, found: await this.bluesky.accountsFromE621(String(artist || '')) };
+        const found = (await this.bluesky.directory.accountsOf('bluesky', artist)).map(({ id, active }) => ({ handle: id, active }));
+        return { success: true, saved, found };
       } catch (error) {
         console.warn('⚠️ e621 artist links failed:', error.message);
         return { success: false, saved, found: [], message: error.userMessage || 'Could not read the artist page on e621' };

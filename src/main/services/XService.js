@@ -21,6 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const { BrowserWindow, session } = require('electron');
+const ArtistDirectory = require('./ArtistDirectory');
 const { postsFromResponse, userFromResponse, cleanHandle, matchesTags } = require('./xTimeline');
 
 const PARTITION = 'persist:x';
@@ -77,8 +78,6 @@ const windowPrefs = (extra = {}) => ({
   ...extra
 });
 
-const artistKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, '_');
-
 /** Newest first, by the tweet id inside the post id (x<tweet>[_n]). */
 function byNewest(a, b) {
   const ta = BigInt(String(a.id).match(/^x(\d+)/)?.[1] || 0);
@@ -101,38 +100,42 @@ function postFilter(options, tags) {
 
 class XService {
   /**
-   * `dataDir`: Antler's data folder. x-links.json there maps e621 artist
-   * names to the X handle the user chose; x-index/ keeps each account's index.
+   * `dataDir`: Antler's data folder; x-index/ there keeps each account's
+   * index. `directory` knows which e621 artist has which X account.
    */
-  constructor(dataDir = null) {
+  constructor(dataDir = null, directory = new ArtistDirectory({ dataDir })) {
     this.job = null;
-    this.linksPath = dataDir ? path.join(dataDir, 'x-links.json') : null;
+    this.directory = directory;
     this.indexDir = dataDir ? path.join(dataDir, 'x-index') : null;
-    this.links = {};
-    try {
-      if (this.linksPath && fs.existsSync(this.linksPath)) this.links = JSON.parse(fs.readFileSync(this.linksPath, 'utf8')).links || {};
-    } catch (error) {
-      console.warn('⚠️ Could not read X links:', error.message);
-    }
   }
 
   getLink(artist) {
-    return this.links[artistKey(artist)] || null;
+    return this.directory.getLink('x', artist);
   }
 
   setLink(artist, handle) {
-    const key = artistKey(artist);
-    const clean = cleanHandle(handle);
-    if (clean) this.links[key] = clean;
-    else delete this.links[key];
-    if (this.linksPath) {
-      try {
-        fs.writeFileSync(this.linksPath, JSON.stringify({ links: this.links }, null, 2));
-      } catch (error) {
-        console.warn('⚠️ Could not save X links:', error.message);
-      }
+    return this.directory.setLink('x', artist, cleanHandle(handle) || null);
+  }
+
+  /**
+   * The account a search means. "@name" or a link is that very account; a
+   * plain name is the e621 artist's account, and only when e621 has no such
+   * artist, a handle. A stranger who took the artist's name as their handle
+   * is never searched in their place.
+   */
+  async resolveHandle(name) {
+    if (/^\s*@|(?:x|twitter)\.com\//i.test(name)) return cleanHandle(name);
+    let found;
+    try {
+      found = await this.directory.accountFor('x', name);
+    } catch (error) {
+      console.warn('⚠️ e621 artist lookup failed:', error.message);
+      throw failure(`Could not check ${name} on e621. To search one X account anyway, type it as @handle`, 'e621-error');
     }
-    return this.getLink(artist);
+    if (found.account) return found.account;
+    if (found.status === 'several') throw failure(`${found.artist}'s e621 page links more than one X account. Type one of them: ${found.accounts.map(a => `@${a}`).join(', ')}`, 'ambiguous');
+    if (found.status === 'no-account') throw failure(`${found.artist}'s e621 page links no X account. Type it as @handle, or use Find on X from their e621 results`, 'not-found');
+    return cleanHandle(name);
   }
 
   get session() {
@@ -201,6 +204,13 @@ class XService {
     }
   }
 
+  /** What was read of a profile so far: { posts, complete }, or null. Reads nothing new. */
+  savedPosts(handle) {
+    const job = this.job?.key === `artist:${String(handle).toLowerCase()}` ? this.job : null;
+    const saved = job?.posts.length ? job : this.loadIndex(handle);
+    return saved ? { posts: [...saved.posts], complete: Boolean(saved.complete) } : null;
+  }
+
   saveIndex(job) {
     if (!job.indexed || !job.responses) return;
     const file = this.indexPath(job.author);
@@ -243,12 +253,13 @@ class XService {
 
     let url;
     let author = '';
+    let owner = null;
     if (mode === 'artist') {
-      // A plain name may be an e621 artist linked to an X account (see
-      // getLink); "@name" or a link always means that exact account.
-      const exact = /^\s*@|(?:x|twitter)\.com\//i.test(name);
-      author = cleanHandle((!exact && this.getLink(name)) || name);
+      author = await this.resolveHandle(name);
       if (!author) throw failure('Enter an X username', 'invalid-name');
+      // The e621 artist this account belongs to: their dataset is the one
+      // used. e621 is asked while X loads.
+      owner = this.directory.findOwner('x', author);
       // The profile's Posts tab: X's Media tab and media search both miss
       // image posts (often all of an NSFW artist's), the timeline doesn't.
       url = `${HOST}/${author}`;
@@ -271,11 +282,14 @@ class XService {
     if (job.stopped === 'new search') throw failure('Replaced by a newer X search', 'superseded');
     if (!job.posts.length && job.error) throw failure(ERRORS[job.error] || ERRORS['no-response'], job.error);
 
+    const whose = await owner;
     const posts = job.posts.filter(listener.filter);
     for (const post of posts) listener.sent.add(post.id);
     return {
       posts,
       key,
+      linkedArtist: whose?.artist || null,
+      owner: whose,
       indexing: !job.finished,
       progress: this.progressOf(job),
       pagination: { currentPage: 1, hasMore: false, totalCount: job.user?.mediaCount || job.posts.length }

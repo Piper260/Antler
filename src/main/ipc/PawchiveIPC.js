@@ -5,17 +5,41 @@ const { errorText } = require('../utils/errorText');
 const failed = (error) => ({ success: false, message: errorText(error), type: error.type || 'unknown-error' });
 
 class PawchiveIPC {
-  constructor(pawchiveService, upgradeFinder) {
+  constructor(pawchiveService, upgradeFinder, directory) {
+    this.directory = directory;
     this.pawchive = pawchiveService;
     this.finder = upgradeFinder;
     this.setupHandlers();
   }
 
+  /**
+   * The creator an e621 artist's name means: the one saved, or the one their
+   * e621 page lists (then saved). Without one it is left to a search by name.
+   * `artist` is the e621 artist of that name, if any.
+   */
+  async creatorFor(name) {
+    try {
+      const found = await this.directory.accountFor('pawchive', name);
+      if (found.status === 'saved') return { creator: found.account, artist: found.artist };
+      const creator = found.account ? await this.pawchive.creatorOf(found.account) : null;
+      if (creator) await this.directory.saveFound('pawchive', found.artist, creator);
+      return { creator, artist: found.artist || null };
+    } catch (error) {
+      console.warn('⚠️ e621 artist lookup failed:', error.message);
+      return { creator: null, artist: null };
+    }
+  }
+
   setupHandlers() {
     const search = (mode) => async (event, name, options = {}) => {
       try {
-        const result = await this.pawchive.search(mode, String(name || ''), options || {});
-        return { success: true, ...result };
+        const { creator, artist } = mode === 'artist' ? await this.creatorFor(String(name || '')) : {};
+        const result = await this.pawchive.search(mode, String(name || ''), { ...options, ...(creator ? { creator } : {}) });
+        // The e621 artist this creator is: their dataset is the one used.
+        let owner = result.creator ? await this.directory.findOwner('pawchive', result.creator) : null;
+        // Only the name matches an e621 artist: it may be someone else's work.
+        if (owner?.status === 'none' && artist) owner = { status: 'name-only', artist: null, candidates: [artist], account: result.creator.name };
+        return { success: true, ...result, linkedArtist: owner?.artist || null, owner };
       } catch (error) {
         console.error(`❌ Pawchive ${mode} search error for ${name}:`, error);
         return failed(error);

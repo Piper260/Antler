@@ -7,7 +7,18 @@
     { id: 'moss', name: 'Moss and Bone' },
     { id: 'velvet', name: 'Velvet' },
     { id: 'slate', name: 'Slate' },
-    { id: 'birch', name: 'Birch (light)' }
+    { id: 'soot', name: 'Soot' },
+    { id: 'juniper', name: 'Juniper' },
+    { id: 'lichen', name: 'Lichen' },
+    { id: 'tarn', name: 'Tarn' },
+    { id: 'dusk', name: 'Dusk' },
+    { id: 'heather', name: 'Heather' },
+    { id: 'rowan', name: 'Rowan' },
+    { id: 'birch', name: 'Birch', light: true },
+    { id: 'frost', name: 'Frost', light: true },
+    { id: 'parchment', name: 'Parchment', light: true },
+    { id: 'sage', name: 'Sage', light: true },
+    { id: 'rosehip', name: 'Rosehip', light: true }
   ];
   const DEFAULT_THEME = 'moss';
   const STORAGE_KEY = 'antler:theme';

@@ -6,8 +6,13 @@ import ArtistSearchCategories from './artist-search/categories.js';
 import ArtistSearchSelection from './artist-search/selection.js';
 import ArtistSearchPreview from './artist-search/preview.js';
 import ArtistSearchDownloads from './artist-search/downloads.js';
-import ArtistSearchUpgrades from './artist-search/upgrades.js';
+import ArtistSearchDialog from './artist-search/dialog.js';
+import ArtistSearchAllSites from './artist-search/allSites.js';
 import ArtistSearchXAccounts from './artist-search/xAccounts.js';
+import ArtistSearchTabs from './artist-search/artistTabs.js';
+import ArtistSearchFolderMerge from './artist-search/folderMerge.js';
+import ArtistSearchLabels from './artist-search/labels.js';
+import ArtistSearchPictureMatch from './artist-search/pictureMatch.js';
 
 console.log('🔧 ArtistSearchTool module loading...');
 
@@ -24,6 +29,7 @@ class ArtistSearchTool extends BaseTool {
     
     // Tool state
     this.currentArtist = null;
+    this.datasetArtist = null;
     this.currentPosts = [];
     this.selectedPosts = new Set();
     this.isLoading = false;
@@ -31,6 +37,11 @@ class ArtistSearchTool extends BaseTool {
     this.currentPage = 1;
     this.postsPerPage = 100; // Increased for better performance
     this.hasMore = false;
+    // The artist on screen and a tab per site (see artist-search/artistTabs.js)
+    this.session = null;
+    this.tabs = new Map();
+    this.tabLoaded = false;
+    this.datasetFolder = null;
     this.artistSuggestions = [];
     this.suggestionTimeout = null;
     this.currentSuggestionIndex = -1;
@@ -45,11 +56,8 @@ class ArtistSearchTool extends BaseTool {
     try { this.source = localStorage.getItem('antler-search-source') || 'e621'; } catch (_) { /* default */ }
     this.recentCharacters = new Set();
 
-    // Pawchive upgrades for e621 results (see artist-search/upgrades.js)
-    this.upgradeResults = new Map(); // postId -> match result
-    this.upgradeRun = null;
-    this.upgradeBusy = false;
-    this.reviewSession = { same: 0, variant: 0, different: 0 };
+    // What the All sites tab read (see artist-search/allSites.js)
+    this.allRun = null;
 
     // Additional tag refinement
     this.currentTagFilter = '';
@@ -67,12 +75,12 @@ class ArtistSearchTool extends BaseTool {
     this.scrollThrottleTimeout = null;
     
 // Batch selection
-    this.selectionMode = 'normal'; // 'normal', 'range', 'pattern'
-    this.lastSelectedIndex = -1;
-    this.selectionPattern = null; // For pattern-based selection
+    this.lastSelectedId = null; // where a Shift+click range starts
+    this.labelFilter = 'all'; // which posts are shown (artist-search/labels.js)
     
     // Download status cache — tracks post IDs confirmed to exist on disk
     this.downloadedPosts = new Set();
+    this.savedSizes = {}; // post id -> bytes of the file on disk
 
     // Category (style/subfolder) assignment — lets an artist's downloads be
     // split across detected subfolders (e.g. jrjresq/flat, /shaded, /sketch)
@@ -148,11 +156,6 @@ class ArtistSearchTool extends BaseTool {
         label: 'Clear',
         icon: 'fas fa-broom',
         onClick: () => this.clearForm()
-      },
-      {
-        label: 'Clear Cache',
-        icon: 'fas fa-trash',
-        onClick: () => this.clearCache()
       }
     ]);
     console.log('📌 Setup header action buttons');
@@ -161,25 +164,23 @@ class ArtistSearchTool extends BaseTool {
   initElements() {
     const elementIds = [
       'artist-input', 'search-btn',
-      'mode-toggle-input', 'label-artist', 'label-character', 'source-select',
-      'search-input-label', 'search-help-text',
+      'mode-toggle-input', 'label-artist', 'label-character',
+      'artist-header', 'artist-folder-text', 'change-artist-btn', 'site-tabs', 'artist-question', 'folder-offer', 'account-panel',
       'suggestions-dropdown', 'popular-artists-btn', 'recent-artists-btn',
       'results-section', 'loading-state', 'posts-grid', 'error-state',
-      'artist-name-display', 'search-type-text', 'visible-posts-count', 'total-posts-count',
+      'artist-name-display',
       
       // Enhanced selection controls
-      'toggle-selection-mode', 'selection-mode-text',
-      'select-all-visible-btn', 'select-range-btn', 'select-pattern-btn', 'invert-selection-btn',
-      'select-all-btn', 'select-existed-btn', 'deselect-all-btn',
-      'top-n-input', 'select-top-btn',
+      'label-filters', 'review-btn', 'comparing-text', 'no-label-posts',
+      'select-menu-btn', 'select-menu', 'filters-menu-btn', 'filters-menu',
+      'top-n-input', 'deselect-all-btn', 'download-bar',
 
-      // Pawchive upgrades
-      'find-upgrades-btn', 'upgrade-divider', 'upgrade-bar', 'upgrade-bar-text', 'review-upgrades-btn',
-      'select-upgrades-btn', 'select-missing-btn', 'change-creator-btn', 'find-on-x-btn', 'find-on-bluesky-btn',
+      // All sites
+      'loading-text', 'all-sites-bar', 'all-sites-text', 'all-sites-again-btn',
       'x-index-bar', 'x-index-text', 'x-index-stop-btn', 'x-index-track', 'x-index-fill',
 
       // Category (subfolder) assignment
-      'category-toolbar-divider', 'bulk-category-select', 'apply-category-btn',
+      'bulk-category-select', 'apply-category-btn',
       
       // Input controls
       'input-spinner', 'clear-input-btn',
@@ -199,7 +200,7 @@ class ArtistSearchTool extends BaseTool {
       'apply-filters-btn',
       
       // Error handling
-      'error-message', 'retry-btn', 'clear-error-btn',
+      'error-title', 'error-message', 'remove-filters-btn', 'retry-btn', 'clear-error-btn',
       'status-text', 'cache-info', 'api-status',
 
       // Download bar
@@ -220,10 +221,7 @@ class ArtistSearchTool extends BaseTool {
       this.setSearchMode(mode);
     });
 
-    if (this.elements.source_select) this.elements.source_select.value = this.source;
-    this.on(this.elements.source_select, 'change', (e) => {
-      this.setSource(e.target.value);
-    });
+    this.on(this.elements.change_artist_btn, 'click', () => this.changeArtist());
 
     // Click handlers for labels to toggle mode
     this.on(this.elements.label_artist, 'click', () => {
@@ -289,53 +287,18 @@ class ArtistSearchTool extends BaseTool {
     });
 
     // Selection buttons
-    this.on(this.elements.select_all_btn, 'click', () => {
-      this.selectAllPosts();
-    });
-
-    this.on(this.elements.select_existed_btn, 'click', () => {
-      this.selectExistedPosts();
-    });
-
     this.on(this.elements.deselect_all_btn, 'click', () => {
       this.deselectAllPosts();
     });
 
-    this.on(this.elements.select_top_btn, 'click', () => {
-      this.selectTopPosts();
+    this.on(this.elements.all_sites_again_btn, 'click', () => this.refreshAllSites());
+    this.on(this.elements.all_sites_text, 'click', (e) => {
+      const site = e.target.closest('[data-site]')?.dataset.site;
+      if (site) this.selectTab(site);
     });
-
-    this.on(this.elements.find_upgrades_btn, 'click', () => this.findUpgrades());
-    this.on(this.elements.find_on_x_btn, 'click', () => this.findOnX());
-    this.on(this.elements.find_on_bluesky_btn, 'click', () => this.findOnBluesky());
     this.on(this.elements.x_index_stop_btn, 'click', () => window.electronAPI.x.stopIndex());
-    this.on(this.elements.review_upgrades_btn, 'click', () => this.openReview());
-    this.on(this.elements.select_upgrades_btn, 'click', () => this.selectUpgradedPosts());
-    this.on(this.elements.select_missing_btn, 'click', () => this.selectMissingPosts());
-    this.on(this.elements.change_creator_btn, 'click', () => this.changeCreator());
-    this.updateUpgradeButton();
-
-    // Enhanced batch selection tools
-    this.on(this.elements.toggle_selection_mode, 'click', () => {
-      this.toggleSelectionMode();
-    });
-
-    this.on(this.elements.select_all_visible_btn, 'click', () => {
-      this.selectAllVisiblePosts();
-    });
-
-    this.on(this.elements.select_range_btn, 'click', () => {
-      this.startRangeSelection();
-    });
-
-
-    this.on(this.elements.select_pattern_btn, 'click', () => {
-      this.startPatternSelection();
-    });
-
-    this.on(this.elements.invert_selection_btn, 'click', () => {
-      this.invertSelection();
-    });
+    this.on(this.elements.review_btn, 'click', () => this.reviewAll());
+    this.setupMenus();
 
     // Bulk category (subfolder) assignment
     this.on(this.elements.apply_category_btn, 'click', () => {
@@ -358,9 +321,15 @@ class ArtistSearchTool extends BaseTool {
     this.on(this.elements.tag_filter_input, 'keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        this.searchArtist();
+        this.applyFilters();
       }
     });
+
+    this.on(this.elements.min_score_filter, 'keydown', (e) => {
+      if (e.key === 'Enter') this.applyFilters();
+    });
+    this.on(this.elements.sort_filter, 'change', () => this.applyFilters());
+    this.on(this.elements.remove_filters_btn, 'click', () => this.removeFilters());
 
     this.on(this.elements.clear_tag_filter_btn, 'click', () => {
       if (this.elements.tag_filter_input) {
@@ -369,9 +338,7 @@ class ArtistSearchTool extends BaseTool {
       if (this.elements.clear_tag_filter_btn) {
         this.elements.clear_tag_filter_btn.style.display = 'none';
       }
-      if (this.currentArtist) {
-        this.searchArtist();
-      }
+      this.elements.tag_filter_input?.focus();
     });
 
     // Download bar
@@ -422,6 +389,7 @@ class ArtistSearchTool extends BaseTool {
     this.loadRecentCharacters();
     
     // Set initial search mode
+    this.showSource(this.source);
     this.setSearchMode('artist');
   }
 
@@ -432,7 +400,7 @@ class ArtistSearchTool extends BaseTool {
     console.log(`🔄 Switching search mode to: ${mode}`);
     
     this.searchMode = mode;
-    this.updateUpgradeButton?.();
+    if (mode !== 'artist' && this.isAllTab()) this.showSource('e621');
 
     // Update toggle state
     if (this.elements.mode_toggle_input) {
@@ -451,38 +419,19 @@ class ArtistSearchTool extends BaseTool {
     }
     
     // Update labels and placeholders
-    const label = this.elements.search_input_label;
     const input = this.elements.artist_input;
-    const helpText = this.elements.search_help_text;
-    const searchTypeText = this.elements.search_type_text;
     
     if (mode === 'artist') {
-      if (label) label.textContent = 'Artist Name';
-      if (input) input.placeholder = 'Start typing artist name (e.g., narse, dragon...)';
-      if (helpText) helpText.textContent = 'Start typing to see artist suggestions, then click Search to view their posts.';
-      if (searchTypeText) searchTypeText.textContent = 'by';
+      if (input) input.placeholder = 'Artist name, @handle or profile link';
     } else if (mode === 'character') {
-      if (label) label.textContent = 'Character Name';
-      if (input) input.placeholder = 'Start typing character name (e.g., lucario, dragon...)';
-      if (helpText) helpText.textContent = 'Start typing to see character suggestions, then click Search to view posts featuring them.';
-      if (searchTypeText) searchTypeText.textContent = 'featuring';
+      if (input) input.placeholder = 'Character name';
     }
     
     // Clear current search if switching modes
     if (input) input.value = '';
     this.hideSuggestions();
     
-    // Clear results if any
-    if (this.elements.results_section) {
-      this.elements.results_section.style.display = 'none';
-    }
-    
-    this.currentArtist = null;
-    this.currentPosts = [];
-    this.selectedPosts.clear();
-    this.postCategories.clear();
-    this.availableCategories = [];
-    this.updateCategoryToolbarUI();
+    this.clearSession();
 
     this.updateStatus(`Ready - ${mode} search mode`);
   }
@@ -545,121 +494,93 @@ applyFilters() {
     sortBy: this.elements.sort_filter?.value || 'training'
   };
   
-  // Re-run search with filters
-  if (this.currentArtist) {
-    this.currentPage = 1;
-    this.currentPosts = [];
-    this.selectedPosts.clear();
-    this.searchArtist();
-    
-    this.showToast('Filters applied', 'success');
-  } else {
-    this.showToast('Please search for an artist first', 'warning');
-  }
+  this.closeMenus();
+  this.searchAgain();
+}
+
+/** The current tab's search again, with the filters as they are now. */
+searchAgain() {
+  if (this.currentArtist) this.runSearch(this.currentArtist, { selected: this.selectedPosts, labelFilter: this.labelFilter });
 }
 
 /**
- * Search for posts by artist
+ * Searches the current tab for a name as this site knows it, with the filters
+ * set. What to search for is decided in artistTabs.js. `keep` is what the same
+ * search with other filters leaves as it was: { selected, labelFilter }.
  */
-async searchArtist() {
-  const artistName = this.elements.artist_input?.value?.trim();
-  
-  if (!artistName) {
-    const searchType = this.searchMode === 'artist' ? 'artist' : 'character';
-    this.showToast(`Please enter a ${searchType} name`, 'warning');
-    return;
-  }
-  
-  // Read and store tag refinement filter
-  const tagFilterRaw = this.elements.tag_filter_input?.value?.trim() || '';
-  this.currentTagFilter = tagFilterRaw;
-  const additionalTags = tagFilterRaw
-    ? tagFilterRaw.split(/[\s,]+/).map(t => t.trim()).filter(Boolean)
-    : [];
-  
-  console.log(`🎨 Searching for ${this.searchMode}: ${artistName}${additionalTags.length ? ` + tags: ${additionalTags.join(', ')}` : ''}`);
-  
-  // Reset for new search
-  this.currentArtist = artistName;
-  this.currentPage = 1;
-  this.currentPosts = [];
-  this.selectedPosts.clear();
-  this.hasMore = false;
-  this.totalPostCount = 0;
-  this.postCategories.clear();
-  this.availableCategories = [];
-  this.resetUpgrades();
-  this.resetXIndex?.();
+async runSearch(name, keep = null) {
+  if (this.isAllTab()) return this.runAllSites(name, keep);
+  const { session } = this;
+  const view = this.newView();
+  const by = this.searchMode === 'artist' ? 'by' : 'featuring';
+  const tagFilter = this.elements.tag_filter_input?.value?.trim() || '';
+  const additionalTags = tagFilter.split(/[\s,]+/).filter(Boolean);
+  console.log(`🎨 Searching ${this.source} for ${this.searchMode}: ${name}${additionalTags.length ? ` + tags: ${additionalTags.join(', ')}` : ''}`);
 
-  // Fetch total count in background
-  this.fetchTotalCount(artistName);
-
-  // Detect any existing style/category subfolders under this artist's folder
-  // (e.g. jrjresq/flat, /shaded, /sketch) so results can be routed into them
-  await this.refreshAvailableCategories();
-
+  // New results for this tab; the other tabs keep theirs.
+  this.freshTab();
+  this.tabLoaded = false;
+  this.currentArtist = name;
+  this.currentTagFilter = tagFilter;
+  this.labelFilter = keep?.labelFilter || 'all';
+  this.renderFiltersButton();
+  if (this.site().streams) this.resetXIndex();
+  this.hideAccountPanel();
+  this.fetchTotalCount(name);
   this.showLoading();
-  this.updateStatus(`Searching for posts ${this.searchMode === 'artist' ? 'by' : 'featuring'} ${artistName}...`);
-  
+  this.updateStatus(`Searching for posts ${by} ${name}...`);
+
   try {
-    const options = {
+    if (this.folderKnown()) await this.refreshAvailableCategories();
+    const result = await this.searchSource(name, {
       limit: this.pageLimit(),
-      page: this.currentPage,
+      page: 1,
       includeFileUrls: true,
       includeMetadata: true,
       ...this.searchFilters,
       ...(additionalTags.length > 0 ? { additionalTags } : {})
-    };
-    
-    const result = await this.searchSource(artistName, options);
-    
-    if (result.success) {
-      result.posts = this.prepareResults(result.posts);
-      this.currentPosts = result.posts;
-      this.currentPagination = result.pagination; // Save pagination data
-      if (this.site().ownTotals) this.totalPostCount = result.pagination.totalCount || 0;
-      this.hasMore = result.pagination.hasMore;
-      
-      if (this.site().streams && result.indexing && !result.posts.length) {
-        // Nothing yet, but X is still indexing: show the empty grid with its
-        // progress bar instead of "No posts found".
-        this.showXWaiting();
-      } else {
-        this.displayPosts(result.posts, false); // false = replace existing posts
-      }
-      // X keeps indexing and sends the rest as it finds them.
-      if (this.site().streams && result.key) this.watchXIndex(result);
-      // Bluesky says which account a plain name led to (saved, or from e621).
-      const via = result.account && result.account.via !== 'typed' ? ` (@${result.account.handle}${result.account.via === 'e621' ? ', linked on e621' : ''})` : '';
-      this.updateStatus(`Found ${result.posts.length} posts ${this.searchMode === 'artist' ? 'by' : 'featuring'} ${artistName}${via}`);
-      
-      console.log(`✅ Found ${result.posts.length} posts ${this.searchMode === 'artist' ? 'by' : 'featuring'} ${artistName}`);
-      
-      // Add to recent searches
-      if (this.searchMode === 'artist') {
-        this.addToRecentArtists(artistName);
-      } else {
-        this.addToRecentCharacters(artistName);
-      }
-      
-      // Show load more section if there are more posts
-      if (this.hasMore) {
-        this.showLoadMoreSection();
-      }
-      
-    } else if (result.type !== 'superseded') {
+    });
+    if (view !== this.view) return;
+
+    if (!result.success) {
       // (A superseded X search was replaced by a newer one, which reports.)
-      this.showError(result.message, {
-        type: result.type,
-        details: result.details
-      });
+      if (result.type !== 'superseded') this.showError(result.message, { type: result.type, details: result.details });
+      return;
     }
-    
+    this.lastOwner = result.owner ? { ...result.owner, site: this.source } : null;
+    await this.settleOwner(result.owner);
+    if (view !== this.view) return;
+
+    this.tabLoaded = true;
+    this.currentPosts = this.prepareResults(result.posts);
+    if (keep) this.selectedPosts = new Set(this.currentPosts.map(post => post.id).filter(id => keep.selected.has(id)));
+    this.currentPagination = result.pagination;
+    if (this.site().ownTotals) this.totalPostCount = result.pagination.totalCount || 0;
+    this.hasMore = result.pagination.hasMore;
+    this.renderArtistHeader();
+    this.renderTabs();
+    this.showOwnerQuestion();
+
+    if (this.site().streams && result.indexing && !result.posts.length) {
+      // Nothing yet, but X is still indexing: show the empty grid with its
+      // progress bar instead of "No posts found".
+      this.showXWaiting();
+    } else {
+      this.displayPosts(this.currentPosts, false);
+    }
+    this.updateMoreSection();
+    // X keeps indexing and sends the rest as it finds them.
+    if (this.site().streams && result.key) this.watchXIndex(result);
+    this.updateStatus(`Found ${result.posts.length} posts ${by} ${name}`);
+
+    if (this.searchMode === 'artist') this.addToRecentArtists(session.typed);
+    else this.addToRecentCharacters(session.typed);
   } catch (error) {
-    console.error(`❌ Error searching for artist ${artistName}:`, error);
-    this.showError(`Failed to search for artist posts: ${error?.message || error}`, error);
+    if (view !== this.view) return;
+    console.error(`❌ Error searching for ${name}:`, error);
+    this.showError(`Failed to search for posts: ${error?.message || error}`, error);
   } finally {
-    this.hideLoading();
+    if (view === this.view) this.hideLoading();
   }
 }
 
@@ -688,24 +609,6 @@ searchSource(name, options) {
 }
 
 /**
- * Switch the site searched; clears the results like switching mode does.
- */
-setSource(source) {
-  this.source = window.AntlerSites.has(source) ? source : 'e621';
-  const site = this.site();
-  if (this.elements.tag_filter_input) {
-    this.elements.tag_filter_input.placeholder = site.refine?.placeholder || 'Refine by tags';
-    this.elements.tag_filter_input.title = site.refine?.title || '';
-  }
-  try { localStorage.setItem('antler-search-source', this.source); } catch (_) { /* not remembered */ }
-  this.suggestionCache?.clear();
-  this.resetXIndex?.();
-  this.setSearchMode(this.searchMode);
-  this.updateUpgradeButton?.();
-  this.updateStatus(`Ready - searching ${site.name}`);
-}
-
-/**
  * Score a batch for training (sets post.training) and, when sorting by
  * training, return it best first.
  */
@@ -722,32 +625,18 @@ async fetchTotalCount(name) {
   // Only e621 and e926 totals come from tag counts; other sites report
   // their own with the search, or give none.
   if (!this.site().tagTotals) return;
+  const { view } = this;
   try {
     const category = this.searchMode === 'artist' ? 'artist' : 'character';
-    // Fetch suggestions to find the exact tag count
-    const results = await window.electronAPI.e621.getTagSuggestions(name, {
-      limit: 5,
-      category: category
-    });
-    
-    if (results && results.length > 0) {
-      // Try to find exact match first
-      let match = results.find(tag => tag.name.toLowerCase() === name.toLowerCase());
-      
-      // If no exact match, but we have results and the first one contains the name, use it
-      if (!match && results.length > 0) {
-        match = results[0];
-      }
-      
-      if (match) {
-        this.totalPostCount = match.post_count;
-        console.log(`📊 Total posts for ${name}: ${this.totalPostCount}`);
-        
-        // Force update UI if load more is visible
-        if (this.elements.load_more_section && this.elements.load_more_section.style.display !== 'none') {
-          this.showLoadMoreSection();
-        }
-      }
+    const results = await window.electronAPI.e621.getTagSuggestions(name, { limit: 20, category });
+    if (view !== this.view) return;
+    // Only this very tag: a similar one's count would be someone else's.
+    const tag = name.toLowerCase().replace(/\s+/g, '_');
+    const match = results?.suggestions?.find(found => found.name.toLowerCase() === tag);
+    if (match) {
+      this.totalPostCount = match.post_count;
+      this.renderTabs();
+      if (this.hasMore) this.showLoadMoreSection();
     }
   } catch (error) {
     console.warn('Failed to fetch total post count:', error);
@@ -770,39 +659,17 @@ displayPosts(posts, append = false) {
   // Show results section
   this.showResults();
   
-  // Update header info
-  if (this.elements.artist_name_display) {
-    this.elements.artist_name_display.textContent = this.currentArtist;
-  }
-  
-  // Update search type text based on current mode
-  if (this.elements.search_type_text) {
-    this.elements.search_type_text.textContent = this.searchMode === 'artist' ? 'by' : 'featuring';
-  }
-
-  // Update posts count - show visible vs total
-  const totalPosts = append ? this.currentPosts.length : posts.length;
-  if (this.elements.total_posts_count) {
-    this.elements.total_posts_count.textContent = totalPosts;
-  }
-  
-  console.log(`📊 Displaying ${totalPosts} posts (append: ${append})`);
+  console.log(`📊 Displaying ${posts.length} posts (append: ${append})`);
   
   // Every post gets a card; thumbnails use loading="lazy", so off-screen
   // ones don't load until scrolled to.
   this.renderAllPosts();
   
-  // Update selection UI
-  this.updateSelectionUI();
+  this.renderLabels();
   
   // Show posts grid
   if (this.elements.posts_grid) {
     this.elements.posts_grid.style.display = 'flex';
-  }
-  
-  // Show selection summary if posts are selected
-  if (this.selectedPosts.size > 0) {
-    this.showSelectionSummary();
   }
   
   // Ensure load more section is updated
@@ -816,6 +683,16 @@ displayPosts(posts, append = false) {
   window.performanceMonitor?.markEnd('displayPosts');
 }
 
+/** Forgets which posts are on disk: another search can mean another dataset. */
+resetDownloadStatus() {
+  this.downloadedPosts.clear();
+  this.savedSizes = {};
+  this.matchFolderKey = null;
+  this.matchResults = new Map();
+  this.matchPending = new Set();
+  this.labelsChanged();
+}
+
 /**
  * Batch-check which posts already exist on disk and highlight those cards.
  * Pass a subset array to check only newly loaded posts (e.g. after load more).
@@ -823,7 +700,8 @@ displayPosts(posts, append = false) {
  */
 async checkDownloadStatus(postsToCheck = null) {
   const posts = postsToCheck || this.currentPosts;
-  if (!posts.length || !this.currentArtist) return;
+  // Until an account's artist is settled there is no folder to compare with.
+  if (!posts.length || !this.currentArtist || !this.folderKnown()) return;
 
   try {
     const folderName = this.getDownloadFolderName();
@@ -835,7 +713,11 @@ async checkDownloadStatus(postsToCheck = null) {
 
     const result = await window.electronAPI.utils.checkPostsExist({ postIds, folderName, downloadType });
     if (!result.success) return;
+    // Another dataset was searched while the files were looked up.
+    if (!this.currentArtist || folderName !== this.getDownloadFolderName() || downloadType !== this.getDownloadType()) return;
 
+    Object.assign(this.savedSizes, result.sizes);
+    posts.forEach(post => this.checkUpgradeSaved(post));
     result.existingIds.forEach(id => {
       this.downloadedPosts.add(id);
       this.updateDownloadStatusUI(id, true);
@@ -843,6 +725,8 @@ async checkDownloadStatus(postsToCheck = null) {
   } catch (error) {
     console.warn('⚠️ Could not check download status:', error);
   }
+  // The rest are compared by picture, in the background (pictureMatch.js).
+  this.matchPictures(posts);
 }
 
 /**
@@ -850,8 +734,8 @@ async checkDownloadStatus(postsToCheck = null) {
  */
 updateDownloadStatusUI(postId, isDownloaded) {
   const postEl = document.querySelector(`[data-post-id="${postId}"]`);
-  if (!postEl) return;
-  postEl.classList.toggle('downloaded', isDownloaded);
+  postEl?.classList.toggle('downloaded', isDownloaded);
+  this.labelsChanged();
 }
 
 /**
@@ -887,11 +771,6 @@ renderAllPosts() {
   this.elements.posts_grid_content = content;
   
   window.performanceMonitor?.markEnd('renderAllPosts');
-  
-  // Update visible count
-  if (this.elements.visible_posts_count) {
-    this.elements.visible_posts_count.textContent = this.currentPosts.length;
-  }
   
   // Debug logging
   const computedStyle = window.getComputedStyle(content);
@@ -964,8 +843,9 @@ createPostElement(post, index) {
     postDiv.appendChild(scoreBadge);
   }
 
-  // Pawchive match (top-left), once upgrades have been looked for
-  this.addUpgradeBadge(postDiv, post);
+  // Which sites have it (top-left), on the All sites tab
+  this.addCopiesBadge(postDiv, post);
+  this.addMatchBadge(postDiv, post);
 
   // Persistent category badge (bottom-left corner) - only visible once a
   // non-root category has been assigned to this post
@@ -1040,16 +920,8 @@ createPostElement(post, index) {
       return;
     }
 
-    // Handle selection based on mode
-    if (this.selectionMode === 'range' && e.shiftKey) {
-      this.selectRange(index);
-    } else if (e.ctrlKey || e.metaKey) {
-      this.togglePostSelection(post.id);
-    } else if (this.selectionMode === 'range') {
-      this.selectRange(index);
-    } else {
-      this.togglePostSelection(post.id);
-    }
+    if (e.shiftKey) this.selectRange(post.id);
+    else this.togglePostSelection(post.id);
   });
   
   return postDiv;
@@ -1064,25 +936,15 @@ handleQuickAction(action, post) {
       this.viewFullSizePost(post);
       break;
     case 'download':
-      this.downloadSinglePost(post, this.getDownloadFolderPath());
+      if (!this.readyToDownload()) break;
+      this.downloadSinglePost(post).catch((error) => {
+        console.error(`❌ Failed to download post ${post.id}:`, error);
+        this.showToast(`Could not download post ${post.id}: ${error?.message || error}`, 'error');
+      });
       break;
     default:
       console.warn(`Unknown quick action: ${action}`);
   }
-}
-
-/**
- * Show selection summary
- */
-showSelectionSummary() {
-  // No-op: Selection summary is now always visible in footer
-}
-
-/**
- * Hide selection summary
- */
-hideSelectionSummary() {
-  // No-op: Selection summary is now always visible in footer
 }
 
 /**
@@ -1142,6 +1004,7 @@ handleKeyboardShortcuts(event) {
  */
 showLoading() {
   this.isLoading = true;
+  if (this.elements.loading_text) this.elements.loading_text.textContent = 'Searching for posts...';
   
   if (this.elements.results_section) {
     this.elements.results_section.style.display = 'flex';
@@ -1158,6 +1021,7 @@ showLoading() {
   if (this.elements.error_state) {
     this.elements.error_state.style.display = 'none';
   }
+  this.hideAccountPanel();
 }
 
 /**
@@ -1192,7 +1056,8 @@ showResults() {
  * Show no posts message
  */
 showNoPosts() {
-  this.showError(`No posts found for artist: ${this.currentArtist}`, {
+  const filtered = this.searchFilters.rating || this.searchFilters.minScore || this.currentTagFilter;
+  this.showError(filtered ? `Nothing by ${this.currentArtist} matches the filters.` : `Nothing here for ${this.currentArtist}.`, {
     type: 'no-results'
   });
 }
@@ -1222,6 +1087,11 @@ showError(message, details = null) {
   if (this.elements.error_message) {
     this.elements.error_message.textContent = message;
   }
+  // The filters are out of reach here, so offer to take them off.
+  const none = details?.type === 'no-results';
+  const filtered = none && Boolean(this.searchFilters.rating || this.searchFilters.minScore || this.currentTagFilter);
+  if (this.elements.error_title) this.elements.error_title.textContent = none ? 'No posts found' : 'Could not load posts';
+  if (this.elements.remove_filters_btn) this.elements.remove_filters_btn.style.display = filtered ? '' : 'none';
   
   this.updateStatus(`Error: ${message}`);
 }
@@ -1244,17 +1114,7 @@ clearForm() {
   
   this.hideSuggestions();
   
-  if (this.elements.results_section) {
-    this.elements.results_section.style.display = 'none';
-  }
-  
-  this.currentArtist = null;
-  this.currentPosts = [];
-  this.selectedPosts.clear();
-  this.downloadedPosts.clear();
-  this.postCategories.clear();
-  this.availableCategories = [];
-  this.updateCategoryToolbarUI();
+  this.clearSession();
 
   this.updateStatus('Ready');
 }
@@ -1278,9 +1138,7 @@ clearError() {
  * Retry last search
  */
 async retryLastSearch() {
-  if (this.currentArtist) {
-    await this.searchArtist();
-  }
+  if (this.session) await this.openTab();
 }
 
 /**
@@ -1369,6 +1227,7 @@ async loadMorePosts() {
   
   console.log(`📄 Loading more posts for ${this.currentArtist}, page ${this.currentPage + 1}`);
   
+  const { view } = this;
   this.isLoadingMore = true;
   this.showLoadingMore();
   
@@ -1387,6 +1246,7 @@ async loadMorePosts() {
     };
     
     const result = await this.searchSource(this.currentArtist, options);
+    if (view !== this.view) return; // another tab or search is on screen
     
     if (result.success && result.posts.length > 0) {
       // Each page is ranked on its own; existing cards keep their places.
@@ -1427,8 +1287,10 @@ async loadMorePosts() {
     console.error('❌ Error loading more posts:', error);
     this.showToast('Failed to load more posts. Please try again.', 'error');
   } finally {
-    this.isLoadingMore = false;
-    this.hideLoadingMore();
+    if (view === this.view) {
+      this.isLoadingMore = false;
+      this.hideLoadingMore();
+    }
   }
 }
 
@@ -1452,19 +1314,7 @@ appendNewPosts(posts) {
  * Update post counts in UI
  */
 updatePostCounts() {
-  const totalPosts = this.currentPosts.length;
-  
-  if (this.elements.total_posts_count) {
-    this.elements.total_posts_count.textContent = totalPosts;
-  }
-  
-  if (this.elements.shown_posts_count) {
-    this.elements.shown_posts_count.textContent = totalPosts;
-  }
-  
-  if (this.elements.visible_posts_count) {
-    this.elements.visible_posts_count.textContent = totalPosts;
-  }
+  this.renderLabels();
 }
 
 /**
@@ -1494,6 +1344,13 @@ showLoadMoreSection() {
   if (this.elements.no_more_posts) {
     this.elements.no_more_posts.style.display = 'none';
   }
+}
+
+/** The line under the results: more to load, or nothing while that is unknown. */
+updateMoreSection() {
+  if (this.elements.no_more_posts) this.elements.no_more_posts.style.display = 'none';
+  if (this.hasMore) this.showLoadMoreSection();
+  else if (this.elements.load_more_section) this.elements.load_more_section.style.display = 'none';
 }
 
 /**
@@ -1558,6 +1415,7 @@ cleanup() {
   // Clear elements
   this.elements = {};
   this.currentArtist = null;
+  this.datasetArtist = null;
   this.currentPosts = [];
   this.selectedPosts.clear();
   this.isLoading = false;
@@ -1566,7 +1424,8 @@ cleanup() {
 }
 
 window.mixMethods(ArtistSearchTool, ArtistSearchTemplate, ArtistSearchSuggestions, ArtistSearchCategories,
-  ArtistSearchSelection, ArtistSearchPreview, ArtistSearchDownloads, ArtistSearchUpgrades, ArtistSearchXAccounts);
+  ArtistSearchSelection, ArtistSearchPreview, ArtistSearchDownloads, ArtistSearchDialog, ArtistSearchAllSites, ArtistSearchXAccounts,
+  ArtistSearchPictureMatch, ArtistSearchTabs, ArtistSearchLabels, ArtistSearchFolderMerge);
 
 // Export the tool class
 window.ArtistSearchTool = ArtistSearchTool;

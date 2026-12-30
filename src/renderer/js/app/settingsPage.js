@@ -4,9 +4,11 @@ class AppSettingsPage {
   /** Fills the theme dropdown from js/app/themes.js and applies a choice straight away. */
   setupThemePicker(select, savedTheme) {
     const themes = window.AntlerThemes;
-    select.innerHTML = themes.list
+    const group = (label, list) => `<optgroup label="${label}">${list
       .map(theme => `<option value="${theme.id}">${theme.name}</option>`)
-      .join('');
+      .join('')}</optgroup>`;
+    select.innerHTML = group('Dark', themes.list.filter(theme => !theme.light))
+      + group('Light', themes.list.filter(theme => theme.light));
     select.value = themes.normalize(savedTheme || themes.current());
     select.onchange = async () => {
       const theme = themes.apply(select.value);

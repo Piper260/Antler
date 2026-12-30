@@ -14,7 +14,8 @@
  * the run, not just the ones the search loaded), so they can be downloaded.
  *
  * Kept in <user data>/pawchive-upgrades.json:
- *   links      e621 artist name -> Pawchive creator { service, id, name }
+ *   links      e621 artist name -> Pawchive creator { service, id, name }; kept
+ *              in ArtistDirectory instead when there is one
  *   decisions  "<e621 id>|<pawchive file hash>" -> { answer, distance, at }
  *   hashes     image URL key -> fingerprint (thumbnails never change, so these are kept)
  */
@@ -152,10 +153,12 @@ class UpgradeFinder {
    * @param {object} [options]
    * @param {(artist: string, site: string, onPage: Function) => Promise<{posts, complete}>} [options.allPosts]
    *   every e621 post by an artist, to find work that isn't on e621
+   * @param {object} [options.directory]  ArtistDirectory, which then keeps the links
    */
-  constructor(pawchiveService, storePath, { allPosts = null } = {}) {
+  constructor(pawchiveService, storePath, { allPosts = null, directory = null } = {}) {
     this.pawchive = pawchiveService;
     this.allPosts = allPosts;
+    this.directory = directory;
     this.storePath = storePath;
     this.store = { links: {}, decisions: {}, hashes: {} };
     try {
@@ -180,12 +183,15 @@ class UpgradeFinder {
   }
 
   getLink(artist) {
+    if (this.directory) return this.directory.getLink('pawchive', artist);
     return this.store.links[artistKey(artist)] || null;
   }
 
   setLink(artist, creator) {
     const key = artistKey(artist);
-    if (creator) this.store.links[key] = { service: String(creator.service), id: String(creator.id), name: String(creator.name || '') };
+    const link = creator ? { service: String(creator.service), id: String(creator.id), name: String(creator.name || '') } : null;
+    if (this.directory) return this.directory.setLink('pawchive', artist, link);
+    if (link) this.store.links[key] = link;
     else delete this.store.links[key];
     this.save();
     return this.getLink(artist);

@@ -121,6 +121,28 @@ const electronAPI = {
     setLink: (artist, handle) => safeInvoke('bluesky:set-link', artist, handle)
   },
 
+  // One artist across the sites: their accounts and dataset folder
+  artists: {
+    overview: (name) => safeInvoke('artists:overview', name),
+    accountFor: (site, name) => safeInvoke('artists:account-for', site, name),
+    accountsOf: (site, name) => safeInvoke('artists:accounts-of', site, name),
+    setAccount: (site, artist, account) => safeInvoke('artists:set-account', site, artist, account),
+    setOwner: (site, accounts, name, options) => safeInvoke('artists:set-owner', site, accounts, name, options),
+    setFolder: (artist, folder) => safeInvoke('artists:set-folder', artist, folder),
+    // Merging a folder named after a handle into the artist's own
+    handleFolders: (artist, target) => safeInvoke('artists:handle-folders', artist, target),
+    keepSeparate: (artist, folder) => safeInvoke('artists:keep-separate', artist, folder),
+    planMerge: (artist, folder, target) => safeInvoke('artists:plan-merge', artist, folder, target),
+    runMerge: (planId) => safeInvoke('artists:run-merge', planId)
+  },
+
+  allSites: {
+    gather: (artist, token) => safeInvoke('all-sites:gather', artist, token),
+    answer: (a, b, answer) => safeInvoke('all-sites:answer', a, b, answer),
+    stop: () => safeInvoke('all-sites:stop'),
+    onProgress: (callback) => safeOn('all-sites:progress', callback)
+  },
+
   pawchive: {
     searchByArtist: (artistName, options) => safeInvoke('pawchive:search-by-artist', artistName, options),
     searchByCharacter: (characterName, options) => safeInvoke('pawchive:search-by-character', characterName, options),
@@ -182,6 +204,10 @@ const electronAPI = {
       saveToDownloads: (data) => safeInvoke('utils:save-to-downloads', data),
       openDownloadsFolder: (name, type) => safeInvoke('utils:open-downloads-folder', name, type),
       checkPostsExist: (data) => safeInvoke('utils:check-posts-exist', data),
+      matchPosts: (data) => safeInvoke('utils:match-posts', data),
+      matchDecision: (postId, file, answer, distance) => safeInvoke('utils:match-decision', postId, file, answer, distance),
+      onMatchProgress: (callback) => safeOn('utils:match-progress', callback),
+      artistFolders: () => safeInvoke('utils:artist-folders'),
       getCategorySubfolders: (data) => safeInvoke('utils:get-category-subfolders', data),
       getDownloadStats: () => safeInvoke('utils:get-download-stats'),
       openExternal: (url) => safeInvoke('utils:open-external', url),

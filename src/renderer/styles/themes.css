@@ -7,8 +7,8 @@
 
    To add a theme:
      1. Copy a block, give it a new data-theme id and change the colours.
-     2. Add { id, name } to js/app/themes.js so it shows in Settings.
-   That's all. Keep text-primary/bg-primary contrast at 7:1 or more and
+     2. Add { id, name, light } to js/app/themes.js so it shows in Settings.
+   That's all. tests/themes.test.js checks both: keep text-primary/bg-primary contrast at 7:1 or more and
    accent/text-on-accent at 4.5:1 or more.
 
    The first block is the default and also applies before a theme is chosen.
@@ -102,4 +102,246 @@
   --success: #2f7a64;
   --warning: #a8591c;
   --error: #b43c38;
+}
+
+/* Soot: near-black, neutral greys and a pale bone accent. */
+:root[data-theme="soot"] {
+  color-scheme: dark;
+
+  --bg-primary: #0e0e0e;
+  --bg-secondary: #151515;
+  --bg-tertiary: #1c1c1c;
+  --bg-elevated: #252525;
+  --border-primary: #303030;
+
+  --text-primary: #f0efed;
+  --text-secondary: #b4b2ae;
+  --text-tertiary: #86847f;
+
+  --accent-primary: #d6d0c4;
+  --text-on-accent: #121212;
+
+  --success: #6fb58a;
+  --warning: #d99a4e;
+  --error: #e06a65;
+}
+
+/* Juniper: dark evergreen surfaces with a soft blue-green accent. */
+:root[data-theme="juniper"] {
+  color-scheme: dark;
+
+  --bg-primary: #121816;
+  --bg-secondary: #18201d;
+  --bg-tertiary: #1f2925;
+  --bg-elevated: #27332e;
+  --border-primary: #2f3d37;
+
+  --text-primary: #e3ebe6;
+  --text-secondary: #a5b5ad;
+  --text-tertiary: #788b82;
+
+  --accent-primary: #74b8a4;
+  --text-on-accent: #0f1613;
+
+  --success: #8fba6a;
+  --warning: #d9974f;
+  --error: #e07068;
+}
+
+/* Lichen: grey-green stone with a yellow-green accent. */
+:root[data-theme="lichen"] {
+  color-scheme: dark;
+
+  --bg-primary: #191a16;
+  --bg-secondary: #20221c;
+  --bg-tertiary: #282a23;
+  --bg-elevated: #31332b;
+  --border-primary: #3a3d33;
+
+  --text-primary: #e9eadf;
+  --text-secondary: #afb2a0;
+  --text-tertiary: #838674;
+
+  --accent-primary: #c0c46c;
+  --text-on-accent: #15160f;
+
+  --success: #62b08c;
+  --warning: #df8a4c;
+  --error: #de6a62;
+}
+
+/* Tarn: deep lake blue-green with a clear water accent. */
+:root[data-theme="tarn"] {
+  color-scheme: dark;
+
+  --bg-primary: #10181c;
+  --bg-secondary: #152025;
+  --bg-tertiary: #1c292f;
+  --bg-elevated: #243339;
+  --border-primary: #2c3e46;
+
+  --text-primary: #e0eaed;
+  --text-secondary: #a0b3ba;
+  --text-tertiary: #748a92;
+
+  --accent-primary: #62b4cc;
+  --text-on-accent: #0c1417;
+
+  --success: #72b483;
+  --warning: #d99c52;
+  --error: #e06f6a;
+}
+
+/* Dusk: ink-blue evening surfaces with a lamplight accent. */
+:root[data-theme="dusk"] {
+  color-scheme: dark;
+
+  --bg-primary: #14171f;
+  --bg-secondary: #1a1e28;
+  --bg-tertiary: #222733;
+  --bg-elevated: #2a303e;
+  --border-primary: #333a4a;
+
+  --text-primary: #e5e7ee;
+  --text-secondary: #a8aebd;
+  --text-tertiary: #7c8396;
+
+  --accent-primary: #dcb964;
+  --text-on-accent: #15140f;
+
+  --success: #6db28c;
+  --warning: #e08650;
+  --error: #e36c6c;
+}
+
+/* Heather: muted moorland purple-greys with a mauve accent. */
+:root[data-theme="heather"] {
+  color-scheme: dark;
+
+  --bg-primary: #19161a;
+  --bg-secondary: #201c22;
+  --bg-tertiary: #29242b;
+  --bg-elevated: #332d35;
+  --border-primary: #3d3640;
+
+  --text-primary: #ebe5eb;
+  --text-secondary: #b3a8b4;
+  --text-tertiary: #877c89;
+
+  --accent-primary: #bd97c0;
+  --text-on-accent: #161217;
+
+  --success: #6fb08c;
+  --warning: #d99650;
+  --error: #e06a68;
+}
+
+/* Rowan: dark red-brown wood with a dusty rose accent. */
+:root[data-theme="rowan"] {
+  color-scheme: dark;
+
+  --bg-primary: #1b1514;
+  --bg-secondary: #231b1a;
+  --bg-tertiary: #2c2321;
+  --bg-elevated: #362b29;
+  --border-primary: #423432;
+
+  --text-primary: #efe5e2;
+  --text-secondary: #baaaa5;
+  --text-tertiary: #8f7e79;
+
+  --accent-primary: #d99a92;
+  --text-on-accent: #1a1211;
+
+  --success: #74b08a;
+  --warning: #d9a04a;
+  --error: #ea5f55;
+}
+
+/* Frost: a cool light theme with an ink-blue accent. */
+:root[data-theme="frost"] {
+  color-scheme: light;
+
+  --bg-primary: #f1f4f6;
+  --bg-secondary: #e6ebee;
+  --bg-tertiary: #dbe2e6;
+  --bg-elevated: #fafbfc;
+  --border-primary: #c9d2d8;
+
+  --text-primary: #1b2226;
+  --text-secondary: #48545b;
+  --text-tertiary: #5c6970;
+
+  --accent-primary: #2b608c;
+  --text-on-accent: #ffffff;
+
+  --success: #27754f;
+  --warning: #9a5a10;
+  --error: #b33a3a;
+}
+
+/* Parchment: warm aged paper with an oxide-brown accent. */
+:root[data-theme="parchment"] {
+  color-scheme: light;
+
+  --bg-primary: #f3ead8;
+  --bg-secondary: #eadfca;
+  --bg-tertiary: #dfd2b9;
+  --bg-elevated: #faf4e7;
+  --border-primary: #cfc0a3;
+
+  --text-primary: #2b2115;
+  --text-secondary: #5a4b38;
+  --text-tertiary: #6a5a45;
+
+  --accent-primary: #85481f;
+  --text-on-accent: #ffffff;
+
+  --success: #33704a;
+  --warning: #8a5a00;
+  --error: #b02e33;
+}
+
+/* Sage: pale grey-green with a deep teal accent. */
+:root[data-theme="sage"] {
+  color-scheme: light;
+
+  --bg-primary: #edf1ea;
+  --bg-secondary: #e2e8de;
+  --bg-tertiary: #d6ded1;
+  --bg-elevated: #f8faf6;
+  --border-primary: #c4cfbe;
+
+  --text-primary: #1c231d;
+  --text-secondary: #48544a;
+  --text-tertiary: #5b685d;
+
+  --accent-primary: #1f6a66;
+  --text-on-accent: #ffffff;
+
+  --success: #3f7330;
+  --warning: #9a5814;
+  --error: #b23b36;
+}
+
+/* Rosehip: pale blush paper with a dark berry accent. */
+:root[data-theme="rosehip"] {
+  color-scheme: light;
+
+  --bg-primary: #f6efed;
+  --bg-secondary: #ece3e0;
+  --bg-tertiary: #e1d6d2;
+  --bg-elevated: #fcf8f7;
+  --border-primary: #d3c4bf;
+
+  --text-primary: #281e1e;
+  --text-secondary: #5b4b4a;
+  --text-tertiary: #6e5c5a;
+
+  --accent-primary: #86375a;
+  --text-on-accent: #ffffff;
+
+  --success: #2f7452;
+  --warning: #98570f;
+  --error: #b83224;
 }

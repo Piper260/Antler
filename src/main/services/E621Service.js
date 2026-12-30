@@ -495,18 +495,38 @@ async getArtistSuggestions(query, limit = 10) {
 }
 
 /**
- * The links on an e621 artist's page (their other accounts), as
- * [{ url, active }]. Empty when e621 has no artist entry by that name.
+ * The e621 artist of a name, with the links on their page (their other
+ * accounts): { name, urls: [{ url, active }] }, or null.
+ *
+ * e621's name search also returns similar names ("mikae" gives
+ * "mika-van-blight"), who are other people. Only the same name counts, or
+ * one that differs in punctuation alone ("hale" for "hale.").
  */
-async getArtistUrls(artistName) {
+async findArtist(artistName) {
   const name = String(artistName || '').trim().toLowerCase().replace(/\s+/g, '_');
-  if (!name) return [];
-  const artists = await this.makeRequest(`/artists.json?search[name]=${encodeURIComponent(name)}&limit=5`);
+  if (!name) return null;
+  const artists = await this.makeRequest(`/artists.json?search[name]=${encodeURIComponent(name)}&limit=20`);
   const list = Array.isArray(artists) ? artists : [];
-  const artist = list.find(a => a.name === name) || list[0];
-  if (!artist) return [];
+  const plain = (text) => String(text).toLowerCase().replace(/[^\w-]/g, '');
+  const same = plain(name) ? list.filter(a => plain(a.name) === plain(name)) : [];
+  const artist = list.find(a => a.name === name) || (same.length === 1 ? same[0] : null);
+  if (!artist) return null;
   const urls = await this.makeRequest(`/artist_urls.json?search[artist_id]=${artist.id}&limit=100`);
-  return (Array.isArray(urls) ? urls : []).map(u => ({ url: u.url, active: u.is_active !== false }));
+  return { name: artist.name, urls: (Array.isArray(urls) ? urls : []).map(u => ({ url: u.url, active: u.is_active !== false })) };
+}
+
+/** Links on any artist's page matching a pattern (* is any text): [{ url, active, artist }]. */
+async findArtistLinks(pattern) {
+  const links = await this.makeRequest(`/artist_urls.json?search[url_matches]=${encodeURIComponent(pattern)}&limit=320`);
+  return (Array.isArray(links) ? links : [])
+    .filter(link => link.artist?.name)
+    .map(link => ({ url: link.url, active: link.is_active !== false, artist: link.artist.name }));
+}
+
+/** How many posts each tag has: Map of name -> count; unknown tags are left out. */
+async postCounts(names) {
+  const tags = await this.makeRequest(`/tags.json?search[name]=${encodeURIComponent(names.join(','))}&limit=320`);
+  return new Map((Array.isArray(tags) ? tags : []).map(tag => [tag.name, tag.post_count]));
 }
 
 /**
@@ -719,7 +739,7 @@ async getTagSuggestions(query, options = {}) {
       categoryFilter = '&search[category]=1'; // Category 1 = artist
     }
     
-    const endpoint = `/tags.json?search[name_matches]=${encodeURIComponent(query + '*')}${categoryFilter}&limit=${limit}`;
+    const endpoint = `/tags.json?search[name_matches]=${encodeURIComponent(query + '*')}${categoryFilter}&search[order]=count&limit=${limit}`;
     console.log(`🔗 Tag suggestions endpoint: ${this.baseUrl}${endpoint}`);
     
     const response = await this.makeRequest(endpoint);

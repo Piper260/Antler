@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const ArtistDirectory = require('../src/main/services/ArtistDirectory');
 const BlueskyService = require('../src/main/services/BlueskyService');
 const format = require('../src/main/services/blueskyFormat');
 const sites = require('../src/renderer/js/utils/sites');
@@ -171,19 +172,36 @@ describe('BlueskyService.search', () => {
   });
 
   test('a plain name uses the one Bluesky account the e621 artist page links, and saves it', async () => {
-    const e621 = { getArtistUrls: jest.fn(async () => [{ url: 'https://bsky.app/profile/artist.bsky.social', active: true }]) };
-    const { bluesky, fetch } = service({ ...PROFILE, ...PLC, 'app.bsky.feed.getAuthorFeed': () => ({ feed: [] }) }, { e621 });
+    const e621 = { findArtist: jest.fn(async () => ({ name: 'some_artist', urls: [{ url: 'https://bsky.app/profile/artist.bsky.social', active: true }] })) };
+    const { bluesky, fetch } = service({ ...PROFILE, ...PLC, 'app.bsky.feed.getAuthorFeed': () => ({ feed: [] }) }, { directory: new ArtistDirectory({ e621 }) });
     const result = await bluesky.search('artist', 'Some Artist', {});
-    expect(e621.getArtistUrls).toHaveBeenCalledWith('Some Artist');
+    expect(e621.findArtist).toHaveBeenCalledWith('Some Artist');
+    expect(result.linkedArtist).toBe('some_artist');
     expect(fetch.calls.find(u => u.includes('getProfile'))).toContain('actor=artist.bsky.social');
     expect(result.account.via).toBe('e621');
     expect(bluesky.getLink('some_artist')).toBe('artist.bsky.social');
   });
 
+  test('an account linked to an e621 artist names that artist, typed or not', async () => {
+    const routes = { ...PROFILE, ...PLC, 'app.bsky.feed.getAuthorFeed': () => ({ feed: [] }) };
+    const { bluesky } = service(routes);
+    expect((await bluesky.search('artist', 'artist.bsky.social', {})).linkedArtist).toBeNull();
+    bluesky.setLink('Some Artist', 'artist.bsky.social');
+    expect((await bluesky.search('artist', '@artist.bsky.social', { page: 1 })).linkedArtist).toBe('some_artist');
+    expect((await bluesky.search('artist', 'some artist', { page: 1 })).linkedArtist).toBe('some_artist');
+  });
+
   test('more than one linked account is a question for the user', async () => {
-    const e621 = { getArtistUrls: async () => ['https://bsky.app/profile/a.bsky.social', 'https://bsky.app/profile/b.bsky.social'] };
-    const { bluesky } = service({}, { e621 });
+    const e621 = { findArtist: async () => ({ name: 'someone', urls: ['https://bsky.app/profile/a.bsky.social', 'https://bsky.app/profile/b.bsky.social'] }) };
+    const { bluesky } = service({}, { directory: new ArtistDirectory({ e621 }) });
     await expect(bluesky.search('artist', 'someone', {})).rejects.toMatchObject({ type: 'ambiguous' });
+  });
+
+  test('an e621 artist without a listed account is not guessed at', async () => {
+    const e621 = { findArtist: async () => ({ name: 'hale.', urls: [] }) };
+    const { bluesky, fetch } = service(PROFILE, { directory: new ArtistDirectory({ e621 }) });
+    await expect(bluesky.search('artist', 'hale', {})).rejects.toMatchObject({ type: 'not-found' });
+    expect(fetch.calls).toEqual([]);
   });
 
   test('an unknown name says so', async () => {

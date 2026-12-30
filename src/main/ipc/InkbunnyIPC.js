@@ -3,7 +3,8 @@ const { ipcMain } = require('electron');
 const { errorText } = require('../utils/errorText');
 
 class InkbunnyIPC {
-  constructor(inkbunnyService, settingsService) {
+  constructor(inkbunnyService, settingsService, directory) {
+    this.directory = directory;
     this.inkbunnyService = inkbunnyService;
     this.settingsService = settingsService;
     this.setupHandlers();
@@ -12,8 +13,12 @@ class InkbunnyIPC {
   setupHandlers() {
     const search = (mode) => async (event, name, options = {}) => {
       try {
-        const result = await this.inkbunnyService.search(mode, String(name || ''), options || {});
-        return { success: true, ...result };
+        // The e621 artist this user is: their dataset is the one used.
+        const [result, owner] = await Promise.all([
+          this.inkbunnyService.search(mode, String(name || ''), options || {}),
+          mode === 'artist' ? this.directory.findOwner('inkbunny', String(name || '').trim().replace(/\s+/g, '_')) : null
+        ]);
+        return { success: true, ...result, linkedArtist: owner?.artist || null, owner };
       } catch (error) {
         console.error(`❌ Inkbunny ${mode} search error for ${name}:`, error);
         return { success: false, message: errorText(error), type: error.type || 'unknown-error' };

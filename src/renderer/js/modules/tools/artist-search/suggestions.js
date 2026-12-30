@@ -103,12 +103,13 @@ async fetchArtistSuggestions(query) {
     let result;
     try {
       const site = this.site();
-      if (!site.suggests[this.searchMode === 'artist' ? 'artist' : 'character']) {
-        // X has no name lookup Antler can call; other sites have no character tags.
+      const ownNames = site.suggests[this.searchMode === 'artist' ? 'artist' : 'character'];
+      if (!ownNames && (this.searchMode !== 'artist' || /^@|:\/\//.test(normalizedQuery))) {
+        // Only e621 has character tags, and X has no lookup of handles.
         this.hideSuggestions();
         return;
       }
-      if (site.api !== 'e621') {
+      if (ownNames && site.api !== 'e621' && !this.isAllTab()) {
         const names = await window.electronAPI[site.api].getArtistSuggestions(normalizedQuery, this.maxSuggestions);
         result = { success: true, suggestions: names };
       } else if (this.searchMode === 'artist') {
@@ -637,7 +638,8 @@ selectArtist(artistName) {
   }
   
   this.hideSuggestions();
-  this.currentArtist = artistName;
+  // currentArtist stays: the results on screen are still the last search's,
+  // and downloads go to that artist until this one is searched.
   
   // Add to recent searches based on current mode
   if (this.searchMode === 'artist') {

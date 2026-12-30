@@ -17,6 +17,7 @@
     "lint": "eslint src/ config/ --max-warnings 0",
     "lint:fix": "eslint src/ config/ --fix",
     "clean": "node -e \"for (const d of ['dist', 'build']) require('fs').rmSync(d, { recursive: true, force: true }); for (const f of require('fs').readdirSync('logs', { withFileTypes: true })) if (f.isFile() && f.name.endsWith('.log')) require('fs').rmSync('logs/' + f.name)\"",
+    "icons": "node scripts/make-icons.js",
     "models:manifest": "node scripts/model-manifest.js",
     "postinstall": "electron-builder install-app-deps",
     "bench:signatures": "electron scripts/signature-bench/main.js",

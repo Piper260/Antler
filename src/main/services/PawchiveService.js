@@ -222,7 +222,14 @@ class PawchiveService {
       .filter(x => x.s > 0)
       .sort((a, b) => b.s - a.s || (b.c.favorited || 0) - (a.c.favorited || 0))
       .slice(0, limit)
-      .map(({ c }) => ({ id: String(c.id), service: c.service, name: c.name, favorited: c.favorited || 0 }));
+      .map(({ c }) => ({ id: String(c.id), service: c.service, name: c.name, favorited: c.favorited || 0, publicId: c.public_id || null }));
+  }
+
+  /** The creator an account listed on e621 is: { service, id } or { service, publicId }. */
+  async creatorOf({ service, id, publicId }) {
+    const same = (a, b) => String(a || '').toLowerCase() === String(b).toLowerCase();
+    const c = (await this.allCreators()).find(x => x.service === service && (id ? same(x.id, id) : same(x.public_id, publicId)));
+    return c ? { id: String(c.id), service: c.service, name: c.name, favorited: c.favorited || 0, publicId: c.public_id || null } : null;
   }
 
   /** One page (50) of a creator's raw posts. */

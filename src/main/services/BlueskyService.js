@@ -12,17 +12,16 @@
  *
  * An artist can be given as a handle, a bsky.app link, a DID, or a plain
  * name: the e621 artist of that name is looked up, and the Bluesky account
- * their e621 page links to is used (and remembered in bluesky-links.json).
+ * their e621 page links to is used (and remembered, see ArtistDirectory.js).
  *
  * Bluesky pages by cursor, not page number, so the cursor that starts each
  * page is kept per search. Files are the originals from the artist's own
  * server (see blueskyFormat.js), which is found once per account.
  */
-const fs = require('fs');
-const path = require('path');
 const { userAgent } = require('../utils/userAgent');
 const { withRetries } = require('../utils/retry');
 const format = require('./blueskyFormat');
+const ArtistDirectory = require('./ArtistDirectory');
 
 // Reads are cached and served from public.api; searchPosts isn't served
 // there without an account, but is on api.bsky.app.
@@ -48,23 +47,15 @@ function failure(message, type, status) {
 class BlueskyService {
   /**
    * @param {object} options
-   * @param {string} [options.dataDir]  where bluesky-links.json is kept
-   * @param {object} [options.e621]     E621Service, for artists' links
-   * @param {Function} [options.fetch]  for tests
+   * @param {object} [options.directory]  ArtistDirectory: whose account is whose
+   * @param {Function} [options.fetch]    for tests
    */
-  constructor({ dataDir = null, e621 = null, fetch: fetchImpl = globalThis.fetch } = {}) {
-    this.e621 = e621;
+  constructor({ directory = new ArtistDirectory(), fetch: fetchImpl = globalThis.fetch } = {}) {
+    this.directory = directory;
     this.fetch = fetchImpl;
     this.lastRequest = 0;
     this.pds = new Map(); // did -> server
     this.searches = new Map(); // search key -> { cursors: [], account }
-    this.linksPath = dataDir ? path.join(dataDir, 'bluesky-links.json') : null;
-    this.links = {};
-    try {
-      if (this.linksPath && fs.existsSync(this.linksPath)) this.links = JSON.parse(fs.readFileSync(this.linksPath, 'utf8')).links || {};
-    } catch (error) {
-      console.warn('⚠️ Could not read Bluesky links:', error.message);
-    }
   }
 
   // ---- requests ----
@@ -104,34 +95,18 @@ class BlueskyService {
   // ---- accounts ----
 
   getLink(artist) {
-    return this.links[artistKey(artist)] || null;
+    return this.directory.getLink('bluesky', artist);
   }
 
   setLink(artist, handle) {
-    const key = artistKey(artist);
     const parsed = format.parseActor(handle);
-    const clean = parsed.did || parsed.handle || null;
-    if (clean) this.links[key] = clean;
-    else delete this.links[key];
-    if (this.linksPath) {
-      try {
-        fs.writeFileSync(this.linksPath, JSON.stringify({ links: this.links }, null, 2));
-      } catch (error) {
-        console.warn('⚠️ Could not save Bluesky links:', error.message);
-      }
-    }
-    return this.getLink(artist);
-  }
-
-  /** The Bluesky accounts an e621 artist's page links to. */
-  async accountsFromE621(artist) {
-    if (!this.e621) return [];
-    return format.accountsFromUrls(await this.e621.getArtistUrls(artist));
+    return this.directory.setLink('bluesky', artist, parsed.did || parsed.handle || null);
   }
 
   /**
-   * The account a typed name means: { did, handle, displayName, posts, via }.
-   * via says how it was found: 'typed', 'saved' or 'e621'.
+   * The account a typed name means: { did, handle, displayName, posts, via, owner }.
+   * via says how it was found: 'typed', 'saved', 'e621' or 'guessed'; owner is
+   * the e621 artist it belongs to (ArtistDirectory.findOwner).
    */
   async resolveAccount(input) {
     const parsed = format.parseActor(input);
@@ -140,25 +115,25 @@ class BlueskyService {
     if (!actor) {
       const name = parsed.name;
       if (!name) throw failure('Give the artist\'s Bluesky handle, such as name.bsky.social', 'invalid-input');
-      actor = this.getLink(name);
-      via = 'saved';
-      if (!actor) {
-        let found = [];
-        try {
-          found = (await this.accountsFromE621(name)).filter(a => a.active);
-        } catch (error) {
-          console.warn('⚠️ e621 artist links failed:', error.message);
-        }
-        if (found.length === 1) {
-          actor = this.setLink(name, found[0].handle);
-          via = 'e621';
-        } else if (found.length > 1) {
-          throw failure(`${name}'s e621 page links to more than one Bluesky account (${found.map(a => a.handle).join(', ')}). Search for one of them by handle`, 'ambiguous');
-        } else {
-          // Most accounts are name.bsky.social.
-          actor = `${name.toLowerCase().replace(/[^a-z0-9-]/g, '')}.bsky.social`;
-          via = 'guessed';
-        }
+      let found;
+      try {
+        found = await this.directory.accountFor('bluesky', name);
+      } catch (error) {
+        console.warn('⚠️ e621 artist lookup failed:', error.message);
+        throw failure(`Could not check ${name} on e621. To search one Bluesky account anyway, give its handle, such as name.bsky.social`, 'e621-error');
+      }
+      if (found.account) {
+        actor = found.account;
+        via = found.status;
+      } else if (found.status === 'several') {
+        throw failure(`${found.artist}'s e621 page links to more than one Bluesky account (${found.accounts.join(', ')}). Search for one of them by handle`, 'ambiguous');
+      } else if (found.status === 'no-account') {
+        // Guessing here could bring in a stranger with the same name.
+        throw failure(`${found.artist}'s e621 page links no Bluesky account. Give the handle, or use Find on Bluesky from their e621 results`, 'not-found');
+      } else {
+        // Not an e621 artist. Most accounts are name.bsky.social.
+        actor = `${name.toLowerCase().replace(/[^a-z0-9-]/g, '')}.bsky.social`;
+        via = 'guessed';
       }
     }
     let profile;
@@ -170,7 +145,23 @@ class BlueskyService {
       }
       throw error;
     }
-    return { did: profile.did, handle: profile.handle, displayName: profile.displayName || '', posts: profile.postsCount || 0, via };
+    // The e621 artist this account belongs to: their dataset is the one used.
+    const owner = await this.directory.findOwner('bluesky', ...new Set([actor, profile.handle, profile.did]));
+    return { did: profile.did, handle: profile.handle, displayName: profile.displayName || '', posts: profile.postsCount || 0, via, owner };
+  }
+
+  /** The handles of accounts given by handle or DID, each once; gone ones are left out. */
+  async handlesOf(actors) {
+    const found = new Map();
+    for (const actor of actors) {
+      try {
+        const profile = await this.call('app.bsky.actor.getProfile', { actor });
+        found.set(profile.did, profile.handle);
+      } catch (error) {
+        if (!['not-found', 'unavailable'].includes(error.type)) found.set(actor, actor);
+      }
+    }
+    return [...found.values()];
   }
 
   /** The server holding an account's files; null when it can't be found. */
@@ -234,6 +225,8 @@ class BlueskyService {
     return {
       posts,
       pagination: { currentPage: page, hasMore: Boolean(next), totalCount: 0 },
+      linkedArtist: state.account?.owner.artist || null,
+      owner: state.account?.owner || null,
       account: state.account ? { handle: state.account.handle, displayName: state.account.displayName, via: state.account.via } : null
     };
   }

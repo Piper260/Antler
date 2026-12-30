@@ -1,14 +1,12 @@
 // src/main/ipc/XIPC.js - X (Twitter) sign-in and search for Artist/Character Search
 const { ipcMain, BrowserWindow } = require('electron');
 const { errorText } = require('../utils/errorText');
-const { handlesFromUrls } = require('../services/xTimeline');
 
 const failed = (error) => ({ success: false, message: errorText(error), type: error.type || 'unknown-error' });
 
 class XIPC {
-  constructor(xService, e621Service) {
+  constructor(xService) {
     this.x = xService;
-    this.e621 = e621Service;
     this.setupHandlers();
   }
 
@@ -46,7 +44,7 @@ class XIPC {
     ipcMain.handle('x:find-accounts', async (event, artist) => {
       const saved = this.x.getLink(artist);
       try {
-        const found = handlesFromUrls(await this.e621.getArtistUrls(String(artist || '')));
+        const found = (await this.x.directory.accountsOf('x', artist)).map(({ id, active }) => ({ handle: id, active }));
         return { success: true, saved, found };
       } catch (error) {
         console.warn('⚠️ e621 artist links failed:', error.message);

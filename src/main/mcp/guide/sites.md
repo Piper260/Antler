@@ -52,7 +52,7 @@ Its main use is `pawchive_find_larger`; see `downloading`.
 
 ## Bluesky
 
-No account needed. `name` is a handle (`name.bsky.social`, or the artist's own domain), a `bsky.app/profile/...` link, or an e621 artist name: Antler then uses the Bluesky account their e621 page links to, and saves it. When the page links more than one, pick with `bluesky_accounts`. `find_names` with `site: "bluesky"` completes handles. The result's `account` says which account a name led to.
+No account needed. `name` is a handle (`name.bsky.social`, or the artist's own domain), a `bsky.app/profile/...` link, or an e621 artist name: Antler then uses the Bluesky account their e621 page links to, and saves it. It never guesses at a stranger: when e621 has the artist but lists no Bluesky account, give the handle. When the page links more than one, pick with `bluesky_accounts`. `find_names` with `site: "bluesky"` completes handles. The result's `account` says which account a name led to.
 
 An artist search lists the account's own posts with pictures or video, newest first; reposts are left out. With `tags` it becomes a text search of that account's posts instead. A character search is a text search of all of Bluesky, so expect unrelated posts: check them before downloading. Without an account Bluesky gives text searches one page only: the newest 100 posts (`sort: "score"` gives the top 100 instead), of which only those with pictures are listed.
 
@@ -60,7 +60,7 @@ Files are the originals the artist uploaded, not the smaller copies Bluesky's si
 
 ## X
 
-The user has to be signed in to X in Antler. `name` is an `@handle`, a link to a profile, or an e621 artist linked with `x_accounts`. Antler reads the profile in the background by scrolling it, slowly: the first call returns what is known, `still_reading` says more is coming, and `x_results` gives the rest. Profiles read before are kept, so a second time is fast. Only one profile is read at a time; a new X search ends the one before.
+The user has to be signed in to X in Antler. `name` is an `@handle`, a link to a profile, or an e621 artist name: Antler uses the account saved with `x_accounts`, or the one their e621 page links to. Antler reads the profile in the background by scrolling it, slowly: the first call returns what is known, `still_reading` says more is coming, and `x_results` gives the rest. Profiles read before are kept, so a second time is fast. Only one profile is read at a time; a new X search ends the one before.
 
 X posts have hashtags at most, so their captions need `dataset_fix` or `image_check_tags` afterwards.
 

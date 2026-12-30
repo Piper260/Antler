@@ -99,7 +99,7 @@ module.exports = [
   {
     name: 'search_posts',
     title: 'Search by artist or character',
-    description: 'Posts by an artist or of a character on e621, e926, Inkbunny, Pawchive, Bluesky or X, one short entry each. Posts already in that artist\'s or character\'s dataset are marked "downloaded". Give the ids to posts_download to save them. Ask for the next page while has_more is true. X answers bit by bit: read the rest with x_results.',
+    description: 'Posts by an artist or of a character on e621, e926, Inkbunny, Pawchive, Bluesky or X, one short entry each. Posts already in that artist\'s or character\'s dataset are marked "downloaded". Give the ids to posts_download to save them; when the answer has "dataset", this artist\'s work goes there, so use it as the name. Ask for the next page while has_more is true. X answers bit by bit: read the rest with x_results.',
     effect: 'read',
     input: object({
       name: str('The artist or character. On X and Bluesky: a handle, a profile link, or an artist linked with x_accounts or bluesky_accounts'),
@@ -115,6 +115,9 @@ module.exports = [
     async run({ name, site, by, page, limit, rating = null, min_score: minScore = null, sort, tags = [] }, context) {
       const { result, entries } = await searchPage(context, { site, by, name, options: { page, limit, rating, minScore, sortBy: sort, additionalTags: tags } });
       const { pagination = {} } = result;
+      // Where this artist's work goes: another name's dataset, or a folder the user picked.
+      const artist = by === 'artist' ? await context.call('artists:describe', result.linkedArtist || name) : null;
+      const dataset = artist?.folder || result.linkedArtist || undefined;
       return {
         site,
         page: pagination.currentPage || page,
@@ -122,9 +125,10 @@ module.exports = [
         total: pagination.totalCount > entries.length ? pagination.totalCount : undefined, // else only this page's count
         creator: result.creator || undefined,
         account: result.account || undefined,
+        dataset,
         still_reading: result.indexing || undefined,
         progress: result.progress || undefined,
-        posts: await listPosts(context, entries, { name, type: by })
+        posts: await listPosts(context, entries, { name: dataset || name, type: by })
       };
     }
   },

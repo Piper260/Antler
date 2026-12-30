@@ -8,7 +8,7 @@ export default class ArtistSearchDownloads {
  * that holds them all when nothing has been searched yet.
  */
 async openDatasetFolder() {
-  const name = this.currentArtist ? this.getDownloadFolderName() : '';
+  const name = this.session ? this.sessionFolderName() : '';
   try {
     const result = await window.electronAPI.utils.openDownloadsFolder(name, this.getDownloadType());
     if (!result?.success) this.showToast(result?.message || 'Could not open the folder', 'error');
@@ -30,9 +30,13 @@ async downloadSelectedPosts() {
     return;
   }
 
-  const folderPath = this.getDownloadFolderPath();
+  if (!this.readyToDownload()) return;
+
+  const target = this.downloadTarget();
+  const { folderPath } = target;
   const selectedIds = Array.from(this.selectedPosts);
   const posts = selectedIds.map(id => this.currentPosts.find(p => p.id === id)).filter(Boolean);
+  const plans = new Map(posts.map(post => [post.id, this.postPlan(post)]));
   const searchType = this.searchMode === 'artist' ? 'artist' : 'character';
   const searchName = this.currentArtist;
   const tagsOnly = this.elements.tags_only_toggle?.checked ?? false;
@@ -58,7 +62,7 @@ async downloadSelectedPosts() {
   for (let i = 0; i < posts.length; i++) {
     process?.update({ done: i, detail: `Post ${posts[i].id}` });
     try {
-      await this.downloadSinglePost(posts[i], folderPath, tagsOnly);
+      await this.downloadSinglePost(posts[i], target, tagsOnly, plans.get(posts[i].id));
       successCount++;
     } catch (error) {
       console.error(`❌ Failed to download post ${posts[i].id}:`, error);
@@ -80,45 +84,70 @@ async downloadSelectedPosts() {
   }
 }
 
+/** The dataset on screen, as a download keeps it: a later search doesn't move it. */
+downloadTarget() {
+  return { folderName: this.getDownloadFolderName(), downloadType: this.getDownloadType(), folderPath: this.getDownloadFolderPath() };
+}
+
+/** Whether a download's dataset is still the one on screen. */
+isCurrentTarget(target) {
+  return Boolean(this.currentArtist) && target.folderName === this.getDownloadFolderName() && target.downloadType === this.getDownloadType();
+}
+
+/** Where in the dataset a post goes: its category, or the smaller file it replaces. */
+postPlan(post) {
+  return { category: this.postCategories.get(post.id) || '', replacing: this.matchReplacement?.(post) || null };
+}
+
 /**
- * Download a single post
+ * Download a single post. `target` (downloadTarget) and `plan` (postPlan) are
+ * taken before the first wait, or by the caller when it queues many posts.
  */
-async downloadSinglePost(post, folderPath = null, tagsOnly = this.elements.tags_only_toggle?.checked ?? false) {
+async downloadSinglePost(post, target = this.downloadTarget(), tagsOnly = this.elements.tags_only_toggle?.checked ?? false, plan = this.postPlan(post)) {
   const postId = post.id;
-  const downloadPath = folderPath || this.getDownloadFolderPath();
   
-  const tasks = [this.downloadPostTags(post, downloadPath)];
+  // A larger copy of a picture already in the folder replaces that file
+  // and keeps its caption (pictureMatch.js).
+  const replacing = tagsOnly ? null : plan.replacing;
+  const upgraded = post.upgrade;
+  const tasks = replacing ? [] : [this.downloadPostTags(post, target, plan.category)];
   if (!tagsOnly) {
-    tasks.push(this.downloadPostImage(post, downloadPath));
+    tasks.push(this.downloadPostImage(post, target, plan.category, replacing));
   }
 
   // Download image (unless tags-only) and tags
   await Promise.all(tasks);
+
+  // Mark as downloaded so the card border highlights, unless another
+  // dataset is on screen by now.
+  if (!tagsOnly && this.isCurrentTarget(target)) {
+    if (upgraded) upgraded.saved = true;
+    if (replacing) this.matchReplaced(post);
+    this.downloadedPosts.add(postId);
+    this.updateDownloadStatusUI(postId, true);
+  }
   
-  // Mark as downloaded so the card border highlights
-  this.downloadedPosts.add(postId);
-  this.updateDownloadStatusUI(postId, true);
-  
-  console.log(`✅ Downloaded post ${postId} to ${downloadPath}/${tagsOnly ? ' (tags only)' : ''}`);
+  console.log(`✅ Downloaded post ${postId} to ${target.folderPath}/${tagsOnly ? ' (tags only)' : ''}`);
 }
 
 /**
  * Download post image
  */
-async downloadPostImage(post, folderPath) {
+async downloadPostImage(post, { folderName, downloadType }, category = '', replacing = null) {
   const imageUrl = this.getPostImageUrl(post);
   if (!imageUrl) {
     throw new Error('No image URL available');
   }
   
-  const fileName = `${post.id}.${post.metadata?.fileType || 'jpg'}`;
-  const folderName = this.getDownloadFolderName();
-  const downloadType = this.getDownloadType();
-  const subFolder = this.postCategories.get(post.id) || '';
+  const ext = post.metadata?.fileType || 'jpg';
+  const fileName = `${replacing ? replacing.base : post.id}.${ext}`;
+  const subFolder = replacing ? replacing.subFolder : category;
 
-  // A Pawchive upgrade may be another format than the e621 copy already on
-  // disk; that copy is moved to bak/ rather than kept beside it.
-  const replaces = post.upgrade?.applied && post.upgrade.originalType ? [post.upgrade.originalType] : [];
+  // A Pawchive upgrade, or a larger copy replacing a file, may be another
+  // format than the copy already on disk; that copy is moved to bak/ rather
+  // than kept beside it.
+  const replaces = replacing ? [replacing.ext].filter(e => e && e !== ext)
+    : post.upgrade?.applied && post.upgrade.originalType ? [post.upgrade.originalType] : [];
 
   const result = await window.electronAPI.utils.downloadImage({
     url: imageUrl,
@@ -126,7 +155,9 @@ async downloadPostImage(post, folderPath) {
     fileName,
     downloadType,
     subFolder,
-    replaces
+    replaces,
+    // Same name and type: the smaller copy is kept in bak/ before it is overwritten.
+    backupExisting: Boolean(replacing)
   });
 
   if (!result.success) {
@@ -137,15 +168,13 @@ async downloadPostImage(post, folderPath) {
 /**
  * Download post tags
  */
-async downloadPostTags(post, folderPath) {
+async downloadPostTags(post, { folderName, downloadType }, category = '') {
   const tags = this.getPostTrainingTags(post);
   // Convert underscores to spaces for saved tags (e.g. "blue_eyes" -> "blue eyes")
   const processedTags = tags.map(tag => underscoresToSpaces(tag));
   const content = processedTags.join(', ');
   const fileName = `${post.id}.txt`;
-  const folderName = this.getDownloadFolderName();
-  const downloadType = this.getDownloadType();
-  const subFolder = this.postCategories.get(post.id) || '';
+  const subFolder = category;
 
   const result = await window.electronAPI.utils.saveToDownloads({
     artistName: folderName,
@@ -196,9 +225,13 @@ getPostTrainingTags(post) {
 /**
  * Get folder name for downloads (without type prefix)
  */
-getDownloadFolderName() {
-  // Convert underscores to spaces, then sanitize for filesystem
-  const nameWithSpaces = underscoresToSpaces(this.currentArtist) || 'unknown';
+getDownloadFolderName(name = this.datasetArtist || this.currentArtist) {
+  // A folder picked for this artist, as it is on disk.
+  if (this.datasetFolder) return this.datasetFolder;
+  // Another site's account that belongs to an e621 artist saves into that
+  // artist's dataset (datasetArtist, from the search), not one named after
+  // the handle. Underscores become spaces, then the name is made file-safe.
+  const nameWithSpaces = underscoresToSpaces(name) || 'unknown';
   return sanitizeForFilesystem(nameWithSpaces);
 }
 

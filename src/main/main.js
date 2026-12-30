@@ -25,6 +25,10 @@ const PawchiveService = require('./services/PawchiveService');
 const UpgradeFinder = require('./services/UpgradeFinder');
 const PawchiveIPC = require('./ipc/PawchiveIPC');
 const XService = require('./services/XService');
+const ArtistDirectory = require('./services/ArtistDirectory');
+const ArtistsIPC = require('./ipc/ArtistsIPC');
+const AllSites = require('./services/AllSites');
+const AllSitesIPC = require('./ipc/AllSitesIPC');
 const AntlerSites = require('../renderer/js/utils/sites');
 const XIPC = require('./ipc/XIPC');
 const UtilsIPC = require('./ipc/UtilsIPC');
@@ -125,7 +129,7 @@ const createMainWindow = () => {
     minHeight: config.window.minHeight,
     frame: config.window.frame,
     backgroundColor: config.window.backgroundColor,
-    icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
+    icon: path.join(__dirname, '..', 'renderer', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     show: false, // Hidden until ready-to-show fires to prevent flash
     webPreferences: {
       ...(config.window.webPreferences || {}),
@@ -206,14 +210,27 @@ async function setupServices() {
   // Initialize IPC handlers
   new SettingsIPC(settingsService);
   new E621IPC(e621Service);
-  new InkbunnyIPC(new InkbunnyService(settingsService), settingsService);
+  // Whose account is whose: one e621 artist for every site.
+  const artistDirectory = new ArtistDirectory({ dataDir: app.getPath('userData'), e621: e621Service });
+  const inkbunnyService = new InkbunnyService(settingsService);
+  new InkbunnyIPC(inkbunnyService, settingsService, artistDirectory);
   const pawchiveService = new PawchiveService();
   new PawchiveIPC(pawchiveService, new UpgradeFinder(pawchiveService, path.join(app.getPath('userData'), 'pawchive-upgrades.json'), {
-    allPosts: (artist, site, onPage) => e621Service.allPostsByArtist(artist, { site, onPage })
+    allPosts: (artist, site, onPage) => e621Service.allPostsByArtist(artist, { site, onPage }),
+    directory: artistDirectory
+  }), artistDirectory);
+  const xService = new XService(app.getPath('userData'), artistDirectory);
+  new XIPC(xService);
+  const blueskyService = new BlueskyService({ directory: artistDirectory });
+  new BlueskyIPC(blueskyService);
+  const utilsIPC = new UtilsIPC(settingsService);
+  const artistsIPC = new ArtistsIPC(artistDirectory, { pawchive: pawchiveService, bluesky: blueskyService, utils: utilsIPC });
+  new AllSitesIPC(new AllSites({
+    accountFor: (site, artist) => artistsIPC.accountFor(site, artist),
+    services: { e621: e621Service, pawchive: pawchiveService, inkbunny: inkbunnyService, bluesky: blueskyService, x: xService },
+    matcher: () => utilsIPC.pictureMatch(),
+    storePath: path.join(app.getPath('userData'), 'all-sites.json')
   }));
-  new XIPC(new XService(app.getPath('userData')), e621Service);
-  new BlueskyIPC(new BlueskyService({ dataDir: app.getPath('userData'), e621: e621Service }));
-  new UtilsIPC(settingsService);
   new TagEditorIPC(settingsService);
   new UpdateIPC(updateService);
   new DialogIPC();

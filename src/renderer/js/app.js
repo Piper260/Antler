@@ -107,6 +107,14 @@ class AntlerApp {
         console.log(`✅ Loaded tool: ${artistSearchTool.name}`);
       }
 
+      // Dataset Viewer Tool
+      const DatasetViewerTool = window.DatasetViewerTool;
+      if (DatasetViewerTool) {
+        const datasetViewerTool = new DatasetViewerTool();
+        this.tools.set(datasetViewerTool.id, datasetViewerTool);
+        console.log(`✅ Loaded tool: ${datasetViewerTool.name}`);
+      }
+
       // Import the TagEditorTool class
       if (TagEditorTool) {
         const tagEditorTool = new TagEditorTool();

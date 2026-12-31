@@ -38,6 +38,7 @@ Everything runs on your own machine. Antler talks to the sites you search (e621,
 
 | Tool | What it does |
 | --- | --- |
+| **Dataset Viewer** | Look through any dataset: pick it from the list, scroll its pictures, search them by tag, and open one full size with its tags beside it. It only reads; nothing in the dataset changes. |
 | **Tag Editor** | Browse a dataset, edit captions, see tag frequency, and catch captions over the token budget or images below the size you need. Batch-tag with Hydra and review the tags it is unsure about. |
 | **Caption with AI** | In the Tag Editor: write natural-language captions with a vision model running in Ollama on your computer, using each image's tags as ground truth. Preview a few, then caption the dataset into separate `.caption` files, or into the `.txt` (sentence plus tags, or sentence only) with the originals kept in `bak/`. |
 | **Comic Panels** | Split comic pages into panels and tag each panel with Hydra for review. Your corrections are remembered and applied to later panels. |

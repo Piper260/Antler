@@ -85,6 +85,7 @@
   --control-h: 30px;
   --control-h-sm: 24px;
   --page-pad: 20px;
+  --titlebar-height: 34px;
 }
 
 /* === Base ================================================================ */
@@ -213,7 +214,7 @@ pre {
   justify-content: space-between;
   align-items: center;
   flex-shrink: 0;
-  height: 34px;
+  height: var(--titlebar-height);
   padding: 0 4px 0 8px;
   background: var(--bg-overlay);
   border-bottom: 1px solid var(--border-primary);
